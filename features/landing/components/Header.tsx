@@ -5,9 +5,10 @@ import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { CartButton } from "@/features/cart/components/CartButton";
 import { SearchBar } from "@/features/catalog/components/SearchBar";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import type { Product } from "@/features/catalog/types";
 
-const links = [
+const todosLosLinks = [
   { href: "#categorias", label: "Categorías" },
   { href: "#ofertas", label: "Ofertas" },
   { href: "#asistente", label: "Asistente" },
@@ -18,11 +19,19 @@ const links = [
 export function Header({
   comunas = "San Bernardo y Buin",
   products,
+  catalogoVisible = true,
 }: {
   comunas?: string;
   products: Product[];
+  /** Con el catálogo oculto no hay buscador, carro ni asistente de kits. */
+  catalogoVisible?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const links = catalogoVisible
+    ? todosLosLinks
+    : todosLosLinks
+        .filter((l) => l.href !== "#asistente" && l.href !== "#categorias")
+        .map((l) => (l.href === "#ofertas" ? { ...l, label: "Catálogo" } : l));
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur-md">
@@ -57,11 +66,17 @@ export function Header({
           ))}
         </nav>
 
-        <div className="hidden md:block">
-          <SearchBar products={products} />
-        </div>
+        {catalogoVisible && (
+          <div className="hidden md:block">
+            <SearchBar products={products} />
+          </div>
+        )}
 
         <div className="flex items-center gap-2">
+          {/* En teléfono no cabe junto al carro y el menú: ahí va dentro del menú */}
+          <div className="hidden sm:block">
+            <ThemeToggle rootId="site-root" className="h-11 w-11" />
+          </div>
           <a
             href="/login"
             aria-label="Acceso equipo Fenix"
@@ -73,7 +88,7 @@ export function Header({
               <circle cx="12" cy="7" r="4" />
             </svg>
           </a>
-          <CartButton />
+          {catalogoVisible && <CartButton />}
           <button
             type="button"
             className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-navy-950 lg:hidden"
@@ -95,8 +110,14 @@ export function Header({
       {menuOpen && (
         <nav className="border-t border-slate-200 bg-white lg:hidden" aria-label="Navegación móvil">
           <Container className="flex flex-col py-2">
-            <div className="px-2 py-2 md:hidden">
-              <SearchBar products={products} />
+            {catalogoVisible && (
+              <div className="px-2 py-2 md:hidden">
+                <SearchBar products={products} />
+              </div>
+            )}
+            <div className="flex items-center justify-between px-2 py-2 sm:hidden">
+              <span className="font-medium text-slate-600">Modo claro / oscuro</span>
+              <ThemeToggle rootId="site-root" className="h-11 w-11" />
             </div>
             {links.map((l) => (
               <a

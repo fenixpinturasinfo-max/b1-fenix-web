@@ -16,6 +16,9 @@ import { prisma } from "@/lib/prisma";
 import { toLocalPublico, type LocalPublico } from "@/features/stores/lib";
 import { locations } from "@/features/stores/data/locations";
 import { getProductosPublicos } from "@/features/catalog/data/getProductosPublicos";
+import { CatalogoEnPausa } from "@/features/landing/components/CatalogoEnPausa";
+import { catalogoWebPublicado } from "@/lib/configuracion";
+import { SiteRoot } from "@/components/ui/SiteRoot";
 
 // Refresca los datos de locales cada 5 minutos
 export const revalidate = 300;
@@ -42,7 +45,13 @@ async function getLocales(): Promise<LocalPublico[]> {
 }
 
 export default async function Home() {
-  const [locales, productos] = await Promise.all([getLocales(), getProductosPublicos()]);
+  // Catálogo oculto (Configuración › General): no se consultan ni se envían productos al
+  // navegador, así los precios en revisión tampoco viajan en el código de la página.
+  const catalogoVisible = await catalogoWebPublicado();
+  const [locales, productos] = await Promise.all([
+    getLocales(),
+    catalogoVisible ? getProductosPublicos() : Promise.resolve([]),
+  ]);
   const comunasDot = locales.map((l) => l.comuna).join(" · ");
   const comunasY =
     locales.length > 1
@@ -53,25 +62,27 @@ export default async function Home() {
       : (locales[0]?.comuna ?? "");
 
   return (
-    <>
-      <Header comunas={comunasY} products={productos} />
+    <SiteRoot>
+      <Header comunas={comunasY} products={productos} catalogoVisible={catalogoVisible} />
       <main className="flex-1">
-        <Hero comunas={comunasDot} />
+        <Hero comunas={comunasDot} catalogoVisible={catalogoVisible} />
         <TrustStrip nLocales={locales.length} comunas={comunasY} />
-        <FeaturedProducts products={productos} />
-        <Categories />
-        <Advisory products={productos} />
+        {catalogoVisible ? <FeaturedProducts products={productos} /> : <CatalogoEnPausa />}
+        {catalogoVisible && <Categories />}
+        {catalogoVisible && <Advisory products={productos} />}
         <Gallery />
         <Testimonials />
         <Brands />
         <Stores locales={locales} />
-        <SectionDivider from="#f4f6fb" to="#093a66" />
+        <SectionDivider from="var(--color-cloud)" to="#093a66" />
       </main>
-      <Footer />
-      <CartDrawer
-        locales={locales.map((l) => ({ id: l.id, nombre: l.nombre, comuna: l.comuna }))}
-      />
+      <Footer catalogoVisible={catalogoVisible} />
+      {catalogoVisible && (
+        <CartDrawer
+          locales={locales.map((l) => ({ id: l.id, nombre: l.nombre, comuna: l.comuna }))}
+        />
+      )}
       <FloatingWhatsApp />
-    </>
+    </SiteRoot>
   );
 }

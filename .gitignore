@@ -48,3 +48,9 @@ docs/CREDENCIALES.md
 
 # Papelera local (archivos que esperan borrado)
 /_to_delete/
+
+# Respaldos locales que genera scripts/reemplazar-catalogo.ts
+/respaldos/
+
+# Archivos que Claude entrega en la conversación (capturas, borradores)
+/Claude outputs/

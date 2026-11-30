@@ -1,8 +1,15 @@
 import Image from "next/image";
 import { Container } from "@/components/ui/Container";
-import { buildAdvisoryUrl } from "@/lib/whatsapp";
+import { buildAdvisoryUrl, buildQuoteUrl } from "@/lib/whatsapp";
 
-export function Hero({ comunas = "San Bernardo · Buin" }: { comunas?: string }) {
+export function Hero({
+  comunas = "San Bernardo · Buin",
+  catalogoVisible = true,
+}: {
+  comunas?: string;
+  /** Con el catálogo oculto, la portada invita a cotizar en vez de a comprar en línea. */
+  catalogoVisible?: boolean;
+}) {
   return (
     <section className="relative overflow-hidden bg-white">
       {/* Manchas de color del anillo fénix */}
@@ -22,15 +29,29 @@ export function Hero({ comunas = "San Bernardo · Buin" }: { comunas?: string })
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-base text-slate-600 sm:text-lg lg:mx-0">
             Pinturas, insumos y accesorios de las marcas líderes: Sikkens, Sherwin-Williams, 3M,
-            Menzerna y más. Arma tu pedido online y retíralo en tu local más cercano.
+            Menzerna y más.{" "}
+            {catalogoVisible
+              ? "Arma tu pedido online y retíralo en tu local más cercano."
+              : "Cotiza por WhatsApp y retira en tu local más cercano."}
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-4 lg:justify-start">
-            <a
-              href="#ofertas"
-              className="bg-flame flex h-13 items-center justify-center rounded-xl px-7 text-base font-bold text-white shadow-glow transition hover:opacity-90"
-            >
-              Ver catálogo
-            </a>
+            {catalogoVisible ? (
+              <a
+                href="#ofertas"
+                className="bg-flame flex h-13 items-center justify-center rounded-xl px-7 text-base font-bold text-white shadow-glow transition hover:opacity-90"
+              >
+                Ver catálogo
+              </a>
+            ) : (
+              <a
+                href={buildQuoteUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-flame flex h-13 items-center justify-center rounded-xl px-7 text-base font-bold text-white shadow-glow transition hover:opacity-90"
+              >
+                Cotizar por WhatsApp
+              </a>
+            )}
             <a
               href={buildAdvisoryUrl()}
               target="_blank"

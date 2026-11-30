@@ -21,7 +21,7 @@ export function ProductCard({ product }: { product: Product }) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-electric-500 hover:shadow-card">
       <div
-        className={`relative flex h-40 items-center justify-center bg-gradient-to-br ${categoryHue[product.categoria]}`}
+        className={`relative flex h-40 items-center justify-center bg-gradient-to-br ${categoryHue[product.categoria] ?? "from-slate-200 to-cloud"}`}
         role="img"
         aria-label={`Imagen de ${product.nombre}`}
       >
@@ -36,6 +36,11 @@ export function ProductCard({ product }: { product: Product }) {
       <div className="flex flex-1 flex-col gap-1 p-4">
         <p className="text-xs font-bold uppercase tracking-wider text-fenix-600">{product.marca}</p>
         <h3 className="font-semibold text-navy-950">{product.nombre}</h3>
+        {(product.tipo || product.unidad) && (
+          <p className="text-xs text-slate-500">
+            {[product.tipo, product.unidad].filter(Boolean).join(" · ")}
+          </p>
+        )}
         {product.stock && (
           <div className="mt-1 flex flex-wrap gap-1.5">
             {locations.map((l) => {

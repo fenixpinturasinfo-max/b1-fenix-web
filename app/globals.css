@@ -76,6 +76,60 @@
   color-scheme: dark;
 }
 
+/*
+ * Modo oscuro del sitio público (portada y checkout): mismo recurso que el dashboard,
+ * remapear tokens dentro de #site-root. La clase la pone un script en línea antes del
+ * primer pintado (components/ui/SiteRoot.tsx) y la alterna el botón del encabezado.
+ *
+ * Diferencias con el dashboard, porque acá hay superficies de marca que no se invierten:
+ *  - `navy-950` NO se remapea: sigue siendo el oscuro de velos y degradados. Solo el
+ *    texto y los bordes que lo usan pasan a claro.
+ *  - `text-white` sigue siendo blanco real: es texto sobre azul, rojo o fotos.
+ */
+#site-root.dark {
+  --color-white: #141b2b;
+  --color-cloud: #0d1220;
+  --color-slate-100: #1e2739;
+  --color-slate-200: #273248;
+  --color-slate-300: #36435e;
+  --color-slate-400: #7c8aa5;
+  --color-slate-500: #93a1bb;
+  --color-slate-600: #b6c2d9;
+  --color-slate-700: #d4dcec;
+  --color-electric-50: #1c2a4d;
+  color: #eef2fb;
+  color-scheme: dark;
+}
+#site-root.dark .text-white,
+#site-root.dark .hover\:text-white:hover {
+  color: #ffffff;
+}
+#site-root.dark .text-navy-950,
+#site-root.dark .hover\:text-navy-950:hover {
+  color: #eef2fb;
+}
+#site-root.dark .border-navy-950 {
+  border-color: #eef2fb;
+}
+/* Botón de contorno: al pasar el mouse se rellena claro, así que su texto va oscuro */
+#site-root.dark .hover\:bg-navy-950:hover {
+  background-color: #eef2fb;
+}
+#site-root.dark .hover\:bg-navy-950.hover\:text-white:hover {
+  color: #0b0f17;
+}
+/* Azul y verde de texto: los tonos de marca no alcanzan contraste sobre fondo oscuro */
+#site-root.dark .text-electric-600,
+#site-root.dark .hover\:text-electric-600:hover {
+  color: #7db9ea;
+}
+#site-root.dark .text-\[\#4d7c0f\] {
+  color: #a3d94a;
+}
+html:has(#site-root.dark) body {
+  background: #0d1220;
+}
+
 html {
   scroll-behavior: smooth;
 }

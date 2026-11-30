@@ -44,6 +44,8 @@ export default async function InventarioPage({
     nombre: p.nombre,
     marca: p.marca,
     categoriaId: p.categoriaId,
+    tipo: p.tipo,
+    unidad: p.unidad,
     codigoBarra: p.codigoBarra,
     precioCosto: p.precioCosto,
     precioVenta: p.precioVenta,
@@ -61,6 +63,11 @@ export default async function InventarioPage({
       ]),
     ),
   }));
+
+  const distintos = (valores: (string | null)[]) =>
+    [...new Set(valores.filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b, "es"));
+  const tipos = distintos(productos.map((p) => p.tipo));
+  const unidades = distintos(productos.map((p) => p.unidad));
 
   return (
     <div className="space-y-5">
@@ -89,7 +96,12 @@ export default async function InventarioPage({
         {ajusta && (
           <div className="flex flex-wrap gap-2">
             <ImportProductos />
-            <ProductForm categorias={categorias.map((c) => ({ id: c.id, nombre: c.nombre }))} subidaDrive={subidaDrive} />
+            <ProductForm
+              categorias={categorias.map((c) => ({ id: c.id, nombre: c.nombre }))}
+              tipos={tipos}
+              unidades={unidades}
+              subidaDrive={subidaDrive}
+            />
           </div>
         )}
       </div>

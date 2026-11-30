@@ -272,6 +272,14 @@ export const SECCIONES: Seccion[] = [
 
   // ── Configuración ──
   {
+    id: "config.general",
+    modulo: "configuracion",
+    label: "General",
+    href: "/dashboard/configuracion/general",
+    permiteLectura: true,
+    descripcion: "Opciones de todo el sistema: publicar u ocultar el catálogo en la web",
+  },
+  {
     id: "config.usuarios",
     modulo: "configuracion",
     label: "Usuarios",

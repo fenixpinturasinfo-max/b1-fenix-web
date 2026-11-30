@@ -14,9 +14,14 @@ const input =
 
 export function ProductForm({
   categorias,
+  tipos = [],
+  unidades = [],
   subidaDrive = false,
 }: {
   categorias: CategoriaOption[];
+  /** Tipos y unidades ya usados en el catálogo: se sugieren para no crear variantes. */
+  tipos?: string[];
+  unidades?: string[];
   /** Si el servidor tiene credenciales de Drive, muestra el botón "Subir foto". */
   subidaDrive?: boolean;
 }) {
@@ -113,6 +118,34 @@ export function ProductForm({
                     <option key={c.id} value={c.id}>{c.nombre}</option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label htmlFor="p-tipo" className="mb-1 block text-sm font-semibold text-slate-700">
+                  Tipo
+                </label>
+                <input id="p-tipo" name="tipo" list="p-tipos" placeholder="Perlas, Primers…" className={input} />
+                <datalist id="p-tipos">
+                  {tipos.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label htmlFor="p-unidad" className="mb-1 block text-sm font-semibold text-slate-700">
+                  Unidad de medida
+                </label>
+                <input
+                  id="p-unidad"
+                  name="unidad"
+                  list="p-unidades"
+                  placeholder="GLN, BOTELLA, UNID…"
+                  className={`${input} uppercase`}
+                />
+                <datalist id="p-unidades">
+                  {unidades.map((u) => (
+                    <option key={u} value={u} />
+                  ))}
+                </datalist>
               </div>
               <div>
                 <label htmlFor="p-venta" className="mb-1 block text-sm font-semibold text-slate-700">

@@ -26,6 +26,14 @@ const PATRONES_ID_DRIVE: RegExp[] = [
   /lh3\.googleusercontent\.com\/d\/([A-Za-z0-9_-]{10,})/,
 ];
 
+/** Link de una CARPETA de Drive (`/drive/folders/<ID>`): el error más común al pegar a mano. */
+export function esLinkCarpetaDrive(url: string | null | undefined): boolean {
+  return !!url && /drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\//.test(url);
+}
+
+export const MENSAJE_LINK_CARPETA =
+  "Ese es el link de la carpeta, no de la foto. En Drive abre la foto (o clic derecho sobre ella) → Compartir → Copiar enlace, y pega ese.";
+
 /** Extrae el ID de archivo de un link de Google Drive; `null` si no es un link de Drive. */
 export function idDriveDesdeUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -60,6 +68,7 @@ export function urlImagenProducto(imagen: string | null | undefined, ancho = ANC
 export function normalizarImagenProducto(raw: string): { valor: string | null; error?: undefined } | { valor?: undefined; error: string } {
   const v = raw.trim();
   if (!v) return { valor: null };
+  if (esLinkCarpetaDrive(v)) return { error: MENSAJE_LINK_CARPETA };
   const id = idDriveDesdeUrl(v);
   if (id) return { valor: `https://drive.google.com/file/d/${id}/view` };
   if (v.startsWith("https://") || v.startsWith("http://") || v.startsWith("/")) return { valor: v };

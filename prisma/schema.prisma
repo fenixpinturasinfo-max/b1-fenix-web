@@ -41,6 +41,20 @@ model PermisoPerfil {
   @@index([rol])
 }
 
+/// Configuración general del sistema: una sola fila (id = "general"), editable desde
+/// Configuración › General. Sin fila rigen los valores por defecto (lib/configuracion.ts).
+model ConfiguracionGeneral {
+  id String @id @default("general")
+
+  /// Si es false, la web pública no muestra artículos ni precios y no se puede comprar
+  /// en línea. El POS y el inventario no se ven afectados.
+  catalogoWebPublicado Boolean @default(true)
+
+  actualizadoEn  DateTime @updatedAt
+  /// Nombre de quien hizo el último cambio (texto: sirve aunque la cuenta se elimine).
+  actualizadoPor String?
+}
+
 /// Cuánto puede descontar cada perfil sin pedirle autorización a nadie.
 ///
 /// Es el tramo libre del mesón: bajo este techo el cajero cierra la venta solo y el
@@ -144,6 +158,10 @@ model Producto {
   marca          String
   categoriaId    String
   categoria      Categoria @relation(fields: [categoriaId], references: [id])
+  // Clasificación fina dentro de la categoría (ej: "Perlas", "Metalicos", "Primers")
+  tipo           String?
+  // Unidad de medida de venta (ej: "GLN", "BOTELLA", "SPRAY", "UNID")
+  unidad         String?
   // Lista de precios UNIFICADA: un precio para todos los locales
   precioCosto    Int       @default(0) // CLP, sin decimales
   precioVenta    Int
@@ -171,6 +189,7 @@ model Producto {
 
   @@index([categoriaId])
   @@index([marca])
+  @@index([tipo])
 }
 
 // ─────────────────────────── Inventario por local ───────────────────────────

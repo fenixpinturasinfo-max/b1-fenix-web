@@ -43,6 +43,8 @@ export async function crearProducto(
     const categoriaId = String(formData.get("categoriaId") ?? "");
     const skuRaw = String(formData.get("sku") ?? "").trim().toUpperCase();
     const codigoBarra = String(formData.get("codigoBarra") ?? "").trim() || null;
+    const tipo = String(formData.get("tipo") ?? "").trim() || null;
+    const unidad = String(formData.get("unidad") ?? "").trim().toUpperCase() || null;
     const precioVenta = Math.trunc(Number(formData.get("precioVenta") ?? 0));
     const precioCosto = Math.trunc(Number(formData.get("precioCosto") ?? 0));
     const imagenRes = normalizarImagenProducto(String(formData.get("imagen") ?? ""));
@@ -76,12 +78,13 @@ export async function crearProducto(
     }
 
     const producto = await prisma.producto.create({
-      data: { nombre, marca, categoriaId, sku, codigoBarra, slug, precioVenta, precioCosto, imagen },
+      data: { nombre, marca, categoriaId, tipo, unidad, sku, codigoBarra, slug, precioVenta, precioCosto, imagen },
     });
 
     revalidatePath("/dashboard/inventario");
     revalidatePath("/dashboard/precios");
     revalidatePath("/dashboard/pos"); // el POS cachea la grilla de precios
+    revalidatePath("/"); // la landing es ISR (5 min): sin esto el producto nuevo tarda en aparecer
     return { ok: `Producto creado: ${producto.nombre} (SKU ${producto.sku}). Ingresa su stock con un movimiento de Entrada.` };
   } catch {
     return { error: "Error al crear el producto." };
@@ -101,6 +104,8 @@ export async function editarProducto(
     const marca = String(formData.get("marca") ?? "").trim();
     const categoriaId = String(formData.get("categoriaId") ?? "");
     const codigoBarra = String(formData.get("codigoBarra") ?? "").trim() || null;
+    const tipo = String(formData.get("tipo") ?? "").trim() || null;
+    const unidad = String(formData.get("unidad") ?? "").trim().toUpperCase() || null;
     const precioVenta = Math.trunc(Number(formData.get("precioVenta") ?? 0));
     const precioCosto = Math.trunc(Number(formData.get("precioCosto") ?? 0));
     const imagenRes = normalizarImagenProducto(String(formData.get("imagen") ?? ""));
@@ -123,7 +128,7 @@ export async function editarProducto(
 
     await prisma.producto.update({
       where: { id: productoId },
-      data: { nombre, marca, categoriaId, codigoBarra, precioVenta, precioCosto, imagen, activo },
+      data: { nombre, marca, categoriaId, tipo, unidad, codigoBarra, precioVenta, precioCosto, imagen, activo },
     });
 
     revalidatePath("/dashboard/inventario");
@@ -423,7 +428,7 @@ export async function registrarDocumentoMovimiento(
 
 // ─────────────────────── Carga masiva de productos (.xlsx) ───────────────────────
 
-const MAX_FILAS_IMPORT = 500;
+const MAX_FILAS_IMPORT = 1000;
 
 export interface FilaPreview {
   fila: number;
@@ -450,6 +455,8 @@ interface FilaAplicar {
   nombre: string;
   marca: string;
   categoriaId: string;
+  tipo: string | null;
+  unidad: string | null;
   codigoBarra: string | null;
   precioVenta: number;
   precioCosto: number;
@@ -461,6 +468,10 @@ interface FilaAplicar {
 
 function celdaTexto(v: unknown): string {
   if (v == null) return "";
+  // Celda con fórmula: vale su resultado calculado, no el texto de la fórmula.
+  if (typeof v === "object" && "result" in (v as Record<string, unknown>)) {
+    return celdaTexto((v as { result: unknown }).result);
+  }
   if (typeof v === "object" && "text" in (v as Record<string, unknown>)) {
     return String((v as { text: unknown }).text ?? "").trim();
   }
@@ -478,12 +489,20 @@ function celdaNumero(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Precio en CLP: entero. Un Excel con fórmulas (costo + 10 %) trae decimales. */
+function celdaPrecio(v: unknown): number | null {
+  const n = celdaNumero(v);
+  return n === null ? null : Math.round(n);
+}
+
 const COL = {
   sku: "SKU",
   codigoBarra: "Código de barra",
   nombre: "Nombre",
   marca: "Marca",
   categoria: "Categoría",
+  unidad: "Unidad de Medida",
+  tipo: "Tipo",
   precioCosto: "Precio costo",
   precioVenta: "Precio venta",
   precioAnterior: "Precio anterior (oferta)",
@@ -540,6 +559,8 @@ export async function previsualizarImportacionProductos(
           nombre: true,
           marca: true,
           categoriaId: true,
+          tipo: true,
+          unidad: true,
           codigoBarra: true,
           precioCosto: true,
           precioVenta: true,
@@ -569,14 +590,19 @@ export async function previsualizarImportacionProductos(
     hoja.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return;
 
-      const nombre = celdaTexto(row.getCell(col(COL.nombre)).value);
+      // Espacios dobles o al final son típicos de un listado copiado desde otro sistema.
+      const nombre = celdaTexto(row.getCell(col(COL.nombre)).value).replace(/\s+/g, " ");
       const marca = celdaTexto(row.getCell(col(COL.marca)).value);
       const categoriaNombre = celdaTexto(row.getCell(col(COL.categoria)).value);
-      const precioVenta = celdaNumero(row.getCell(col(COL.precioVenta)).value);
+      const precioVenta = celdaPrecio(row.getCell(col(COL.precioVenta)).value);
       const skuRaw = col(COL.sku) ? celdaTexto(row.getCell(col(COL.sku)).value).toUpperCase() : "";
-      const precioCostoRaw = col(COL.precioCosto) ? celdaNumero(row.getCell(col(COL.precioCosto)).value) : 0;
+      const precioCostoRaw = col(COL.precioCosto) ? celdaPrecio(row.getCell(col(COL.precioCosto)).value) : 0;
       const precioAnteriorRaw = col(COL.precioAnterior)
-        ? celdaNumero(row.getCell(col(COL.precioAnterior)).value)
+        ? celdaPrecio(row.getCell(col(COL.precioAnterior)).value)
+        : null;
+      const tipoCelda = col(COL.tipo) ? celdaTexto(row.getCell(col(COL.tipo)).value) || null : null;
+      const unidadCelda = col(COL.unidad)
+        ? celdaTexto(row.getCell(col(COL.unidad)).value).toUpperCase() || null
         : null;
       const codigoBarraRaw = col(COL.codigoBarra) ? celdaTexto(row.getCell(col(COL.codigoBarra)).value) : "";
       const imagenRaw = col(COL.imagen) ? celdaTexto(row.getCell(col(COL.imagen)).value) : "";
@@ -658,6 +684,10 @@ export async function previsualizarImportacionProductos(
       const precioCosto = precioCostoRaw ?? 0;
       const existente = porSku.get(sku);
       const esNuevo = !existente;
+      // Tipo y Unidad son opcionales: con una plantilla antigua (sin esas columnas)
+      // el producto conserva lo que ya tenía en vez de quedar en blanco.
+      const tipo = col(COL.tipo) ? tipoCelda : (existente?.tipo ?? null);
+      const unidad = col(COL.unidad) ? unidadCelda : (existente?.unidad ?? null);
 
       let slug = existente?.slug ?? slugify(nombre);
       if (esNuevo && slugsUsados.has(slug)) slug = `${slug}-${sku.toLowerCase()}`;
@@ -668,6 +698,8 @@ export async function previsualizarImportacionProductos(
           existente!.nombre === nombre &&
           existente!.marca === marca &&
           existente!.categoriaId === categoria.id &&
+          (existente!.tipo ?? null) === tipo &&
+          (existente!.unidad ?? null) === unidad &&
           (existente!.codigoBarra ?? null) === codigoBarra &&
           existente!.precioCosto === precioCosto &&
           existente!.precioVenta === precioVenta &&
@@ -706,6 +738,8 @@ export async function previsualizarImportacionProductos(
         nombre,
         marca,
         categoriaId: categoria.id,
+        tipo,
+        unidad,
         codigoBarra,
         precioVenta,
         precioCosto,
@@ -768,6 +802,8 @@ export async function aplicarImportacionProductos(
                   nombre: f.nombre,
                   marca: f.marca,
                   categoriaId: f.categoriaId,
+                  tipo: f.tipo ?? null,
+                  unidad: f.unidad ?? null,
                   codigoBarra: f.codigoBarra,
                   precioVenta: f.precioVenta,
                   precioCosto: f.precioCosto,
@@ -782,6 +818,8 @@ export async function aplicarImportacionProductos(
                   nombre: f.nombre,
                   marca: f.marca,
                   categoriaId: f.categoriaId,
+                  tipo: f.tipo ?? null,
+                  unidad: f.unidad ?? null,
                   codigoBarra: f.codigoBarra,
                   precioVenta: f.precioVenta,
                   precioCosto: f.precioCosto,

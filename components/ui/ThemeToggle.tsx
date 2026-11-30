@@ -4,18 +4,28 @@ import { useEffect, useState } from "react";
 
 const COOKIE = "fenix-theme";
 
-export function ThemeToggle() {
+/**
+ * Alterna claro/oscuro sobre el contenedor indicado: `dash-root` (dashboard) o
+ * `site-root` (sitio público). Ambos comparten la cookie, así la preferencia es una sola.
+ */
+export function ThemeToggle({
+  rootId = "dash-root",
+  className = "h-10 w-10",
+}: {
+  rootId?: string;
+  className?: string;
+}) {
   const [dark, setDark] = useState<boolean | null>(null);
 
   useEffect(() => {
-    setDark(document.getElementById("dash-root")?.classList.contains("dark") ?? false);
-  }, []);
+    setDark(document.getElementById(rootId)?.classList.contains("dark") ?? false);
+  }, [rootId]);
 
   const toggle = () => {
     const next = !dark;
     setDark(next);
     document.cookie = `${COOKIE}=${next ? "dark" : "light"}; path=/; max-age=31536000; samesite=lax`;
-    document.getElementById("dash-root")?.classList.toggle("dark", next);
+    document.getElementById(rootId)?.classList.toggle("dark", next);
   };
 
   return (
@@ -24,7 +34,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
       title={dark ? "Modo claro" : "Modo oscuro"}
-      className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-electric-500 hover:text-electric-600"
+      className={`flex ${className} items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-electric-500 hover:text-electric-600`}
     >
       {dark ? (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

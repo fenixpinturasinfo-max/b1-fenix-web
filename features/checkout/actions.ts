@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
 import { exigirEscritura } from "@/lib/auth/guards";
 import { formatCLP } from "@/lib/format";
+import { catalogoWebPublicado } from "@/lib/configuracion";
 import { enviarCorreo } from "@/lib/email";
 import {
   calcularEnvio,
@@ -61,6 +62,13 @@ export async function iniciarPagoWebpay(
 ): Promise<PagoState> {
   let pedidoId: string | null = null;
   try {
+    // Catálogo oculto (Configuración › General): no se inician compras nuevas, aunque el
+    // formulario haya quedado abierto en un navegador. Los pagos ya iniciados sí terminan
+    // su curso en `confirmarRetornoWebpay`.
+    if (!(await catalogoWebPublicado())) {
+      return { error: "La compra en línea está en pausa mientras actualizamos el catálogo. Escríbenos por WhatsApp y te cotizamos." };
+    }
+
     // Sin sesión: compra el público. Toda la validación es contra la base.
     const nombre = String(formData.get("nombre") ?? "").trim().slice(0, 80);
     const email = String(formData.get("email") ?? "").trim().toLowerCase().slice(0, 120);

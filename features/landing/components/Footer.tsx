@@ -2,7 +2,7 @@ import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { buildAdvisoryUrl } from "@/lib/whatsapp";
 
-export function Footer() {
+export function Footer({ catalogoVisible = true }: { catalogoVisible?: boolean }) {
   return (
     <footer id="contacto" className="bg-[#093a66] py-14">
       <Container className="grid gap-10 sm:grid-cols-3">
@@ -28,12 +28,19 @@ export function Footer() {
         <nav aria-label="Enlaces del sitio">
           <p className="mb-3 text-sm font-bold uppercase tracking-wider text-mist/60">Sitio</p>
           <ul className="space-y-2 text-sm">
-            {[
-              ["#categorias", "Categorías"],
-              ["#ofertas", "Ofertas"],
-              ["#marcas", "Marcas"],
-              ["#locales", "Locales"],
-            ].map(([href, label]) => (
+            {(catalogoVisible
+              ? [
+                  ["#categorias", "Categorías"],
+                  ["#ofertas", "Ofertas"],
+                  ["#marcas", "Marcas"],
+                  ["#locales", "Locales"],
+                ]
+              : [
+                  ["#ofertas", "Catálogo"],
+                  ["#marcas", "Marcas"],
+                  ["#locales", "Locales"],
+                ]
+            ).map(([href, label]) => (
               <li key={href}>
                 <a href={href} className="text-mist transition hover:text-white">{label}</a>
               </li>

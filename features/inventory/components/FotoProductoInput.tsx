@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { subirFotoDrive } from "../fotos";
-import { urlImagenProducto } from "@/lib/imagen-producto";
+import { esLinkCarpetaDrive, MENSAJE_LINK_CARPETA, urlImagenProducto } from "@/lib/imagen-producto";
 
 /** Lado máximo de la foto que se sube. Las tarjetas del catálogo piden 400 px; 800 deja margen para retina. */
 const LADO_MAX = 800;
@@ -55,7 +55,8 @@ export function FotoProductoInput({ name = "imagen", defaultValue, subidaDisponi
   const [previewRota, setPreviewRota] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const preview = urlImagenProducto(valor);
+  const esCarpeta = esLinkCarpetaDrive(valor);
+  const preview = esCarpeta ? null : urlImagenProducto(valor);
 
   const onArchivo = async (e: ChangeEvent<HTMLInputElement>) => {
     const archivo = e.target.files?.[0];
@@ -104,8 +105,10 @@ export function FotoProductoInput({ name = "imagen", defaultValue, subidaDisponi
             referrerPolicy="no-referrer"
             onError={() => setPreviewRota(true)}
           />
+        ) : esCarpeta ? (
+          <span className="px-2 text-center text-fenix-600">Es la carpeta, no la foto</span>
         ) : preview ? (
-          <span className="px-2 text-center">Drive aún procesa la miniatura</span>
+          <span className="px-2 text-center">No se pudo cargar la foto</span>
         ) : (
           <span>Sin foto</span>
         )}
@@ -143,6 +146,7 @@ export function FotoProductoInput({ name = "imagen", defaultValue, subidaDisponi
             <span className="text-xs text-slate-500">Se reduce a 800 px y queda en la carpeta Inventario de Drive.</span>
           </div>
         )}
+        {esCarpeta && <p className="text-sm text-fenix-600">{MENSAJE_LINK_CARPETA}</p>}
         {error && <p className="text-sm text-fenix-600">{error}</p>}
         <AyudaFotos subidaDisponible={subidaDisponible} />
       </div>
@@ -176,7 +180,7 @@ function AyudaFotos({ subidaDisponible }: { subidaDisponible: boolean }) {
         )}
         <p>
           <strong className="text-navy-950">Si la foto ya está en Drive:</strong> en la carpeta <em>Inventario</em>,
-          clic derecho sobre la foto → <em>Compartir</em> → <em>Copiar enlace</em>, y pégalo en el campo. Sirve
+          clic derecho sobre la foto (no sobre la carpeta) → <em>Compartir</em> → <em>Copiar enlace</em>, y pégalo en el campo. El link correcto contiene <code>/file/d/</code>; si contiene <code>/folders/</code> es el de la carpeta. Sirve
           cualquier formato de link de Drive; el sistema lo convierte a una miniatura liviana para el catálogo.
         </p>
         <p>

@@ -19,6 +19,8 @@ export interface ProductoStock {
   nombre: string;
   marca: string;
   categoriaId: string;
+  tipo: string | null;
+  unidad: string | null;
   codigoBarra: string | null;
   precioCosto: number;
   precioVenta: number;
@@ -232,6 +234,19 @@ function EditProductoModal({
             </select>
           </div>
           <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700">Tipo</label>
+            <input name="tipo" defaultValue={p.tipo ?? ""} placeholder="Perlas, Primers…" className={input} />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700">Unidad de medida</label>
+            <input
+              name="unidad"
+              defaultValue={p.unidad ?? ""}
+              placeholder="GLN, BOTELLA, UNID…"
+              className={`${input} uppercase`}
+            />
+          </div>
+          <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">Código de barra</label>
             <input name="codigoBarra" defaultValue={p.codigoBarra ?? ""} placeholder="Escanea aquí" className={input} />
           </div>
@@ -315,6 +330,7 @@ export function StockTable({
   const [estado, setEstado] = useState<EstadoStock>(estadoInicial);
   const [marca, setMarca] = useState("TODAS");
   const [categoria, setCategoria] = useState("TODAS");
+  const [tipo, setTipo] = useState("TODOS");
   const [editing, setEditing] = useState<string | null>(null);
   const [expandido, setExpandido] = useState<string | null>(null);
   const [orden, setOrden] = useState<{ campo: "nombre" | "stock"; asc: boolean }>({
@@ -360,6 +376,15 @@ export function StockTable({
   const marcas = [...new Set(productos.map((p) => p.marca))].sort((a, b) =>
     a.localeCompare(b, "es"),
   );
+  // Los tipos se acotan a la categoría elegida: el catálogo completo tiene decenas.
+  const tipos = [
+    ...new Set(
+      productos
+        .filter((p) => categoria === "TODAS" || p.categoriaId === categoria)
+        .map((p) => p.tipo)
+        .filter((v): v is string => Boolean(v)),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "es"));
 
   const estaEn = (f: Fila, e: typeof estado) =>
     e === "TODOS"
@@ -383,6 +408,7 @@ export function StockTable({
       return false;
     if (marca !== "TODAS" && p.marca !== marca) return false;
     if (categoria !== "TODAS" && p.categoriaId !== categoria) return false;
+    if (tipo !== "TODOS" && p.tipo !== tipo) return false;
     return estaEn(f, estado);
   });
   const ordenados = [...filtrados].sort((a, b) => {
@@ -489,6 +515,7 @@ export function StockTable({
           value={categoria}
           onChange={(e) => {
             setCategoria(e.target.value);
+            setTipo("TODOS"); // el tipo elegido puede no existir en la otra categoría
             setPagina(1);
           }}
           aria-label="Filtrar por categoría"
@@ -499,6 +526,22 @@ export function StockTable({
             <option key={c.id} value={c.id}>{c.nombre}</option>
           ))}
         </select>
+        {tipos.length > 0 && (
+          <select
+            value={tipo}
+            onChange={(e) => {
+              setTipo(e.target.value);
+              setPagina(1);
+            }}
+            aria-label="Filtrar por tipo"
+            className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-600 outline-none focus:border-electric-500"
+          >
+            <option value="TODOS">Todos los tipos</option>
+            {tipos.map((x) => (
+              <option key={x} value={x}>{x}</option>
+            ))}
+          </select>
+        )}
         <input
           type="search"
           placeholder="Nombre, SKU, marca o código…"
@@ -650,7 +693,9 @@ function FragmentRow({
                 ▸
               </span>
               {p.nombre}
-              <span className="ml-1.5 text-xs font-normal text-slate-400">{p.marca}</span>
+              <span className="ml-1.5 text-xs font-normal text-slate-400">
+                {[p.marca, p.tipo, p.unidad].filter(Boolean).join(" · ")}
+              </span>
             </p>
           </button>
         </td>

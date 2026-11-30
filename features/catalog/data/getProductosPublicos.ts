@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { products as productosRespaldo } from "./products";
-import type { CategoryId, Product } from "../types";
+import type { Product } from "../types";
 
 /**
  * El catálogo público identifica los locales por su slug heredado del mock
@@ -38,7 +38,10 @@ export async function getProductosPublicos(): Promise<Product[]> {
       slug: p.slug,
       nombre: p.nombre,
       marca: p.marca,
-      categoria: p.categoria.slug as CategoryId,
+      categoria: p.categoria.slug,
+      categoriaNombre: p.categoria.nombre,
+      tipo: p.tipo ?? undefined,
+      unidad: p.unidad ?? undefined,
       precioVenta: p.precioVenta,
       precioAnterior: p.precioAnterior ?? undefined,
       imagen: p.imagen ?? undefined,

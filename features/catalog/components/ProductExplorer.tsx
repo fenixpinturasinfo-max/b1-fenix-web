@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { categories } from "../data/products";
-import type { CategoryId, Product } from "../types";
+import type { Product } from "../types";
 import { ProductCard } from "./ProductCard";
 
 const PAGE_SIZE = 12;
@@ -21,8 +21,10 @@ const LOCALES = [
 ] as const;
 
 interface Filtros {
-  cat: CategoryId | "todos";
+  /** Slug de la categoría, o "todos". */
+  cat: string;
   marcas: Set<string>;
+  tipos: Set<string>;
   rango: string | null;
   locales: Set<string>;
 }
@@ -30,14 +32,32 @@ interface Filtros {
 const sinFiltros = (): Filtros => ({
   cat: "todos",
   marcas: new Set(),
+  tipos: new Set(),
   rango: null,
   locales: new Set(),
 });
+
+/**
+ * Categorías presentes en el catálogo, con su nombre visible. Salen de los productos
+ * (la BD manda): las líneas de producción no son las seis del mock inicial.
+ */
+function categoriasDe(products: Product[]): { id: string; nombre: string }[] {
+  const mapa = new Map<string, string>();
+  for (const p of products) {
+    if (mapa.has(p.categoria)) continue;
+    const delMock = categories.find((c) => c.id === p.categoria)?.nombre;
+    mapa.set(p.categoria, p.categoriaNombre ?? delMock ?? p.categoria);
+  }
+  return [...mapa]
+    .map(([id, nombre]) => ({ id, nombre }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
 
 /** ¿El producto pasa los filtros? `omitir` permite calcular contadores facetados. */
 function pasa(p: Product, f: Filtros, omitir?: keyof Filtros): boolean {
   if (omitir !== "cat" && f.cat !== "todos" && p.categoria !== f.cat) return false;
   if (omitir !== "marcas" && f.marcas.size > 0 && !f.marcas.has(p.marca)) return false;
+  if (omitir !== "tipos" && f.tipos.size > 0 && !(p.tipo && f.tipos.has(p.tipo))) return false;
   if (omitir !== "rango" && f.rango) {
     const r = RANGOS.find((x) => x.id === f.rango);
     if (r && (p.precioVenta < r.min || p.precioVenta > r.max)) return false;
@@ -65,6 +85,18 @@ function FacetPanel({
   const marcas = [...new Set(products.map((p) => p.marca))].sort((a, b) =>
     a.localeCompare(b, "es"),
   );
+  const cats = categoriasDe(products);
+  // Tipos: solo los que existen con el resto de los filtros puestos (son decenas en total),
+  // más los ya marcados para poder desmarcarlos.
+  const tipos = [
+    ...new Set([
+      ...products
+        .filter((p) => pasa(p, f, "tipos"))
+        .map((p) => p.tipo)
+        .filter((t): t is string => Boolean(t)),
+      ...f.tipos,
+    ]),
+  ].sort((a, b) => a.localeCompare(b, "es"));
   const n = (omitir: keyof Filtros, test: (p: Product) => boolean) =>
     products.filter((p) => pasa(p, f, omitir) && test(p)).length;
 
@@ -92,9 +124,7 @@ function FacetPanel({
           Todas
           <span className={contador}>{products.length}</span>
         </button>
-        {categories
-          .filter((c) => products.some((p) => p.categoria === c.id))
-          .map((c) => {
+        {cats.map((c) => {
             const count = n("cat", (p) => p.categoria === c.id);
             return (
               <button
@@ -106,12 +136,42 @@ function FacetPanel({
                   f.cat === c.id ? "font-bold text-electric-600" : ""
                 }`}
               >
-                {c.nombre}
+                <span className="text-left">{c.nombre}</span>
                 <span className={contador}>{count}</span>
               </button>
             );
           })}
       </div>
+
+      {/* Tipo (selección múltiple) */}
+      {tipos.length > 0 && (
+        <div className={grupo}>
+          <p className={titulo}>Tipo</p>
+          <div className="max-h-64 overflow-y-auto pr-1">
+            {tipos.map((t) => {
+              const count = n("tipos", (p) => p.tipo === t);
+              return (
+                <label key={t} className={`${fila} ${count === 0 ? "opacity-40" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={f.tipos.has(t)}
+                    disabled={count === 0 && !f.tipos.has(t)}
+                    onChange={() => {
+                      const next = new Set(f.tipos);
+                      if (next.has(t)) next.delete(t);
+                      else next.add(t);
+                      marcar({ ...f, tipos: next });
+                    }}
+                    className="h-4 w-4 accent-[#0e518d]"
+                  />
+                  {t}
+                  <span className={contador}>{count}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Marca (selección múltiple) */}
       <div className={grupo}>
@@ -209,13 +269,25 @@ export function ProductExplorer({ products }: { products: Product[] }) {
   const visible = filtered.slice(0, limit);
 
   // Chips de filtros activos (removibles)
-  const chips: { label: string; quitar: () => void }[] = [];
+  const chips: { id: string; label: string; quitar: () => void }[] = [];
   if (f.cat !== "todos") {
-    const c = categories.find((x) => x.id === f.cat);
-    chips.push({ label: c?.nombre ?? f.cat, quitar: () => aplicar({ ...f, cat: "todos" }) });
+    const c = categoriasDe(products).find((x) => x.id === f.cat);
+    chips.push({ id: "cat", label: c?.nombre ?? f.cat, quitar: () => aplicar({ ...f, cat: "todos" }) });
+  }
+  for (const t of f.tipos) {
+    chips.push({
+      id: `tipo:${t}`,
+      label: t,
+      quitar: () => {
+        const next = new Set(f.tipos);
+        next.delete(t);
+        aplicar({ ...f, tipos: next });
+      },
+    });
   }
   for (const m of f.marcas) {
     chips.push({
+      id: `marca:${m}`,
       label: m,
       quitar: () => {
         const next = new Set(f.marcas);
@@ -226,11 +298,12 @@ export function ProductExplorer({ products }: { products: Product[] }) {
   }
   if (f.rango) {
     const r = RANGOS.find((x) => x.id === f.rango);
-    chips.push({ label: r?.label ?? "", quitar: () => aplicar({ ...f, rango: null }) });
+    chips.push({ id: "rango", label: r?.label ?? "", quitar: () => aplicar({ ...f, rango: null }) });
   }
   for (const l of f.locales) {
     const nombre = LOCALES.find((x) => x.id === l)?.nombre ?? l;
     chips.push({
+      id: `local:${l}`,
       label: `🏪 ${nombre}`,
       quitar: () => {
         const next = new Set(f.locales);
@@ -259,7 +332,7 @@ export function ProductExplorer({ products }: { products: Product[] }) {
           </button>
           {chips.map((c) => (
             <button
-              key={c.label}
+              key={c.id}
               type="button"
               onClick={c.quitar}
               className="flex h-9 items-center gap-1.5 rounded-full bg-electric-50 px-3.5 text-sm font-bold text-electric-600 transition hover:bg-electric-600 hover:text-white"

@@ -7,7 +7,14 @@ export interface Product {
   slug: string;
   nombre: string;
   marca: string;
-  categoria: CategoryId;
+  /** Slug de la categoría. En la BD son libres (líneas de producto); el mock usa `CategoryId`. */
+  categoria: string;
+  /** Nombre visible de la categoría, tal como está en el catálogo. */
+  categoriaNombre?: string;
+  /** Clasificación dentro de la categoría: "Perlas", "Metalicos", "Primers"… */
+  tipo?: string;
+  /** Unidad de medida de venta: "GLN", "BOTELLA", "SPRAY"… */
+  unidad?: string;
   precioVenta: number;
   precioAnterior?: number;
   imagen?: string;
