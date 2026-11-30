@@ -1,3 +1,4 @@
+import { lineasEmisor } from "@/lib/emisor";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSeccion } from "@/lib/auth/guards";
@@ -29,7 +30,7 @@ export default async function FacturaVentaPage({
     where: { id },
     include: {
       cliente: true,
-      local: true,
+      local: { include: { razonSocial: true } },
       pedido: { select: { id: true, correlativo: true } },
       creadoPor: { select: { nombre: true } },
       anuladaPor: { select: { nombre: true } },
@@ -128,7 +129,18 @@ export default async function FacturaVentaPage({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xl font-black text-navy-950">PINTURAS FENIX</p>
-            <p className="text-sm text-slate-600">{factura.local.nombre}</p>
+            {(() => {
+              const emisor = lineasEmisor(factura.local.razonSocial);
+              return emisor ? (
+                <div className="mt-1 text-xs text-slate-600 print:text-black">
+                  <p className="font-bold">{emisor[0]}</p>
+                  {emisor.slice(1).map((l) => (
+                    <p key={l}>{l}</p>
+                  ))}
+                </div>
+              ) : null;
+            })()}
+            <p className="mt-1 text-sm text-slate-600">{factura.local.nombre}</p>
             <p className="text-xs text-slate-500">
               {factura.local.direccion}, {factura.local.comuna}
             </p>

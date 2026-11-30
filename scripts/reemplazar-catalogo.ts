@@ -17,7 +17,7 @@
  *
  * Con --borrar-historial se vacían TODAS las tablas operativas (ventas, cajas, compras,
  * pedidos, tomas, movimientos, solicitudes...) además del catálogo. Se conservan usuarios,
- * locales, socios de negocio, perfiles, topes de descuento y configuración. No tiene
+ * locales, razones sociales, socios de negocio, perfiles, topes de descuento y configuración. No tiene
  * vuelta atrás salvo por el respaldo JSON que deja en respaldos/.
  *
  * Todo ocurre en UNA transacción: o queda el catálogo nuevo completo, o queda el anterior
@@ -42,6 +42,7 @@ const BORRABLES = new Set(["StockLocal", "PrecioCompraProveedor"]);
 const CONSERVAR = new Set([
   "Usuario",
   "Local",
+  "RazonSocial",
   "SocioNegocio",
   "PermisoPerfil",
   "TopeDescuento",

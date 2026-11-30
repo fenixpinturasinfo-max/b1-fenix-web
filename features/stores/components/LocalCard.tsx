@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LocalForm, type LocalData } from "./LocalForm";
+import { LocalForm, type LocalData, type OpcionRazonSocial } from "./LocalForm";
 import { toggleLocalActivo } from "../actions";
 
 export function LocalCard({
   local,
   usuarios,
   activo,
+  razonesSociales = [],
 }: {
   local: LocalData;
   usuarios: number;
   activo: boolean;
+  razonesSociales?: OpcionRazonSocial[];
 }) {
   const [editing, setEditing] = useState(false);
 
@@ -50,6 +52,13 @@ export function LocalCard({
           <p className="mt-1 text-sm text-slate-600">
             {local.direccion}, {local.comuna}
           </p>
+          {local.razonSocialNombre ? (
+            <p className="text-sm text-slate-600">🏢 {local.razonSocialNombre}</p>
+          ) : (
+            razonesSociales.length > 0 && (
+              <p className="text-sm font-semibold text-[#b45309]">⚠ Sin razón social: sus documentos salen sin RUT</p>
+            )
+          )}
           {local.horario && <p className="text-xs text-slate-400">{local.horario}</p>}
           <p className="mt-1 text-xs text-slate-400">{usuarios} usuarios asignados</p>
         </div>
@@ -111,7 +120,7 @@ export function LocalCard({
                 ✕
               </button>
             </div>
-            <LocalForm local={local} onDone={() => setEditing(false)} />
+            <LocalForm local={local} razonesSociales={razonesSociales} onDone={() => setEditing(false)} />
           </div>
         </div>
       )}

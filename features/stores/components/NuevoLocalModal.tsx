@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LocalForm } from "./LocalForm";
+import { LocalForm, type OpcionRazonSocial } from "./LocalForm";
 
 /** Botón "＋ Nuevo local" que abre el formulario en modal (mismo patrón que Nuevo producto) */
-export function NuevoLocalModal() {
+export function NuevoLocalModal({ razonesSociales = [] }: { razonesSociales?: OpcionRazonSocial[] }) {
   const [abierto, setAbierto] = useState(false);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export function NuevoLocalModal() {
                 ✕
               </button>
             </div>
-            <LocalForm onDone={() => setAbierto(false)} />
+            <LocalForm razonesSociales={razonesSociales} onDone={() => setAbierto(false)} />
           </div>
         </div>
       )}

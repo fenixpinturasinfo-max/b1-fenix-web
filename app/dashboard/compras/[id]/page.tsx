@@ -1,3 +1,4 @@
+import { formatearRut } from "@/lib/rut";
 import { esRolGlobal, puedeEscribir, puedeVer } from "@/lib/auth/permissions";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
@@ -74,7 +75,7 @@ export default async function OCDetallePage({
     where: { id },
     include: {
       proveedor: true,
-      localDestino: true,
+      localDestino: { include: { razonSocial: true } },
       creadoPor: true,
       lineas: { include: { producto: true } },
       entradas: { include: { lineas: true, recibidoPor: true }, orderBy: { creadoEn: "desc" } },
@@ -121,6 +122,12 @@ export default async function OCDetallePage({
             <h1 className="font-mono text-2xl font-black text-navy-950">{folio}</h1>
             <span className={`rounded-full px-3 py-1 text-xs font-bold ${badge.cls}`}>{badge.label}</span>
           </div>
+          {oc.localDestino.razonSocial && (
+            <p className="mt-1 text-sm font-semibold text-navy-950">
+              Compra a nombre de {oc.localDestino.razonSocial.razonSocial} · RUT{" "}
+              {formatearRut(oc.localDestino.razonSocial.rut)}
+            </p>
+          )}
           <p className="mt-1 text-slate-500">
             {oc.proveedor.nombreFantasia ?? oc.proveedor.razonSocial} → {oc.localDestino.nombre} ·
             creada por {oc.creadoPor.nombre} el {fmt.format(oc.creadoEn)}

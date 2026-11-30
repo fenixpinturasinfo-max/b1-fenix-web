@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { actualizarPrecio, type ActionState } from "../actions";
 import { formatCLP } from "@/lib/format";
 import { Paginacion } from "@/components/ui/Paginacion";
+import { PrecioInput } from "@/components/ui/PrecioInput";
 
 export interface PriceRow {
   productoId: string;
@@ -30,8 +31,12 @@ function margenBadge(m: number | null): { label: string; cls: string } {
   return { label: `${m}%`, cls: "bg-lime-400/15 text-[#4d7c0f]" };
 }
 
-function EditModal({ row, onClose }: { row: PriceRow; onClose: () => void }) {
+function EditModal({ row, ofertas, onClose }: { row: PriceRow; ofertas: boolean; onClose: () => void }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(actualizarPrecio, {});
+  // Para mostrar en vivo cómo quedará el precio en la tienda mientras se edita
+  const [venta, setVenta] = useState<number | null>(row.precioVenta);
+  const [anterior, setAnterior] = useState<number | null>(row.precioAnterior);
+  const ofertaInvalida = anterior !== null && venta !== null && anterior <= venta;
   const input =
     "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-navy-950 outline-none transition focus:border-electric-500";
 
@@ -80,26 +85,32 @@ function EditModal({ row, onClose }: { row: PriceRow; onClose: () => void }) {
         <form action={action} className="grid gap-4 sm:grid-cols-2">
           <input type="hidden" name="productoId" value={row.productoId} />
           <div>
-            <label className="mb-1 block text-sm font-semibold text-slate-700">Precio costo</label>
-            <input name="precioCosto" type="number" min={0} defaultValue={row.precioCosto} className={input} />
+            <label htmlFor="pr-costo" className="mb-1 block text-sm font-semibold text-slate-700">Precio costo</label>
+            <PrecioInput id="pr-costo" name="precioCosto" defaultValue={row.precioCosto} />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-semibold text-slate-700">Precio venta *</label>
-            <input name="precioVenta" type="number" min={1} required defaultValue={row.precioVenta} className={input} />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-slate-700">
-              Precio anterior (oferta)
+            <label htmlFor="pr-venta" className="mb-1 block text-sm font-semibold text-slate-700">
+              Precio venta * <span className="font-normal text-slate-400">· lo que paga el cliente</span>
             </label>
-            <input
-              name="precioAnterior"
-              type="number"
-              min={0}
-              defaultValue={row.precioAnterior ?? ""}
-              placeholder="Vacío = sin oferta"
-              className={input}
-            />
+            <PrecioInput id="pr-venta" name="precioVenta" required defaultValue={row.precioVenta} onValor={setVenta} />
           </div>
+          {ofertas && (
+          <div>
+            <label htmlFor="pr-anterior" className="mb-1 block text-sm font-semibold text-slate-700">
+              Precio antes de la oferta <span className="font-normal text-slate-400">· opcional</span>
+            </label>
+            <PrecioInput
+              id="pr-anterior"
+              name="precioAnterior"
+              defaultValue={row.precioAnterior}
+              placeholder="Vacío = sin oferta"
+              onValor={setAnterior}
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Se muestra tachado junto al precio de venta. Déjalo vacío si el producto no está en oferta.
+            </p>
+          </div>
+          )}
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">Código de barra</label>
             <input
@@ -120,10 +131,27 @@ function EditModal({ row, onClose }: { row: PriceRow; onClose: () => void }) {
               className={input}
             />
           </div>
+          <div className="rounded-xl bg-cloud px-4 py-3 text-sm sm:col-span-2" aria-live="polite">
+            <span className="text-slate-500">Así se verá en el POS y la tienda: </span>
+            <span className="font-bold text-navy-950">{venta ? formatCLP(venta) : "—"}</span>
+            {anterior !== null && !ofertaInvalida && venta ? (
+              <>
+                {" "}
+                <span className="text-slate-400 line-through">{formatCLP(anterior)}</span>{" "}
+                <span className="font-bold text-fenix-600">-{Math.round((1 - venta / anterior) * 100)}%</span>
+              </>
+            ) : null}
+            {ofertaInvalida && (
+              <p className="mt-1 font-semibold text-fenix-600">
+                El precio antes de la oferta debe ser mayor al precio de venta. Si quieres cambiar el precio,
+                escríbelo en “Precio venta” y deja este campo vacío.
+              </p>
+            )}
+          </div>
           <div className="flex items-center gap-2 sm:col-span-2">
             <button
               type="submit"
-              disabled={pending}
+              disabled={pending || ofertaInvalida}
               className="bg-flame h-11 flex-1 rounded-xl font-bold text-white transition hover:opacity-90 disabled:opacity-50"
             >
               {pending ? "Guardando…" : "Guardar cambios"}
@@ -150,7 +178,16 @@ function EditModal({ row, onClose }: { row: PriceRow; onClose: () => void }) {
 
 const PAGINA = 10;
 
-export function PriceTable({ rows, categorias }: { rows: PriceRow[]; categorias: string[] }) {
+export function PriceTable({
+  rows,
+  categorias,
+  ofertas = false,
+}: {
+  rows: PriceRow[];
+  categorias: string[];
+  /** Si el sistema usa precios de oferta (Configuración › General). */
+  ofertas?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("todas");
   const [editing, setEditing] = useState<string | null>(null);
@@ -247,7 +284,7 @@ export function PriceTable({ rows, categorias }: { rows: PriceRow[]; categorias:
       {editing &&
         (() => {
           const r = rows.find((x) => x.productoId === editing);
-          return r ? <EditModal row={r} onClose={() => setEditing(null)} /> : null;
+          return r ? <EditModal row={r} ofertas={ofertas} onClose={() => setEditing(null)} /> : null;
         })()}
     </div>
   );

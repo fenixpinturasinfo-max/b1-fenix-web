@@ -6,6 +6,8 @@ import { diasDeCaja } from "@/features/pos/queries";
 import { LineaTiempoCaja } from "@/features/pos/components/LineaTiempoCaja";
 import { TOLERANCIA_DESCUADRE } from "@/features/pos/caja";
 import { formatCLP } from "@/lib/format";
+import { prisma } from "@/lib/prisma";
+import { FiltroEmpresa } from "@/features/empresas/components/FiltroEmpresa";
 
 /** `?dia=YYYY-MM-DD`; sin parámetro, hoy. */
 function fechaDe(param: string | undefined): Date {
@@ -22,15 +24,29 @@ function claveDia(f: Date): string {
 export default async function ReporteCajaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dia?: string }>;
+  searchParams: Promise<{ dia?: string; empresa?: string }>;
 }) {
   const session = await requireSeccion("reportes.caja");
-  const { dia } = await searchParams;
+  const { dia, empresa: empresaParam } = await searchParams;
   const fecha = fechaDe(dia);
+  const esGlobal = esRolGlobal(session.rol);
+
+  const empresas = esGlobal
+    ? await prisma.razonSocial.findMany({
+        where: { locales: { some: {} } },
+        select: { id: true, razonSocial: true },
+        orderBy: { razonSocial: "asc" },
+      })
+    : [];
+  const empresa = empresas.find((e) => e.id === empresaParam) ?? null;
+  // Los enlaces de día conservan la razón social elegida
+  const conEmpresa = (href: string) =>
+    empresa ? `${href}${href.includes("?") ? "&" : "?"}empresa=${empresa.id}` : href;
 
   const dias = await diasDeCaja(fecha, {
-    esGlobal: esRolGlobal(session.rol),
-    localId: esRolGlobal(session.rol) ? null : session.localId,
+    esGlobal,
+    localId: esGlobal ? null : session.localId,
+    razonSocialId: empresa?.id ?? null,
   });
 
   const anterior = claveDia(sumarDias(fecha, -1));
@@ -46,21 +62,26 @@ export default async function ReporteCajaPage({
         <div>
           <h1 className="text-2xl font-black text-navy-950">Caja y turnos</h1>
           <p className="mt-1 text-slate-500">
-            {esRolGlobal(session.rol) ? "Todos los locales" : session.localNombre} ·{" "}
+            {!esGlobal
+              ? session.localNombre
+              : empresa
+                ? `Locales de ${empresa.razonSocial}`
+                : "Todos los locales"}{" "}
+            ·{" "}
             {fmtFecha(fecha)}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link href={`/dashboard/reportes/caja?dia=${anterior}`} className={nav}>
+          <Link href={conEmpresa(`/dashboard/reportes/caja?dia=${anterior}`)} className={nav}>
             ‹ Día anterior
           </Link>
           {!esHoy && (
-            <Link href="/dashboard/reportes/caja" className={nav}>
+            <Link href={conEmpresa("/dashboard/reportes/caja")} className={nav}>
               Hoy
             </Link>
           )}
           <Link
-            href={`/dashboard/reportes/caja?dia=${siguiente}`}
+            href={conEmpresa(`/dashboard/reportes/caja?dia=${siguiente}`)}
             aria-disabled={esHoy}
             className={`${nav} ${esHoy ? "pointer-events-none opacity-40" : ""}`}
           >
@@ -68,6 +89,13 @@ export default async function ReporteCajaPage({
           </Link>
         </div>
       </div>
+
+      <FiltroEmpresa
+        empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))}
+        seleccionada={empresa?.id ?? null}
+        hrefBase="/dashboard/reportes/caja"
+        params={{ dia }}
+      />
 
       {dias.length === 0 ? (
         <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-400">

@@ -4,12 +4,35 @@ import { prisma } from "@/lib/prisma";
 import { formatCLP } from "@/lib/format";
 import { esDescuadre } from "@/features/pos/caja";
 import { fmtFechaHora, inicioDia, inicioMes } from "@/lib/fechas";
+import { FiltroEmpresa } from "@/features/empresas/components/FiltroEmpresa";
 
 const fmt = { format: fmtFechaHora };
 
-export default async function ReportesPage() {
+export default async function ReportesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ empresa?: string }>;
+}) {
   const session = await requireSeccion("reportes.general");
-  const whereLocal = esRolGlobal(session.rol) ? {} : { localId: session.localId! };
+  const esGlobal = esRolGlobal(session.rol);
+  const { empresa: empresaParam } = await searchParams;
+
+  // Filtro por razón social: solo para quien ve todos los locales. El id se valida contra
+  // la base; uno desconocido se ignora en vez de mostrar un reporte vacío que confunde.
+  const empresas = esGlobal
+    ? await prisma.razonSocial.findMany({
+        where: { locales: { some: {} } },
+        select: { id: true, razonSocial: true },
+        orderBy: { razonSocial: "asc" },
+      })
+    : [];
+  const empresa = empresas.find((e) => e.id === empresaParam) ?? null;
+
+  const whereLocal = !esGlobal
+    ? { localId: session.localId! }
+    : empresa
+      ? { local: { razonSocialId: empresa.id } }
+      : {};
 
   // Día y mes chilenos: en Vercel el servidor corre en UTC
   const hoy = inicioDia();
@@ -70,9 +93,19 @@ export default async function ReportesPage() {
       <div>
         <h1 className="text-2xl font-black text-navy-950">Reportes</h1>
         <p className="mt-1 text-slate-500">
-          {esRolGlobal(session.rol) ? "Consolidado de todos los locales" : session.localNombre}
+          {!esGlobal
+            ? session.localNombre
+            : empresa
+              ? `Locales de ${empresa.razonSocial}`
+              : "Consolidado de todos los locales"}
         </p>
       </div>
+
+      <FiltroEmpresa
+        empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))}
+        seleccionada={empresa?.id ?? null}
+        hrefBase="/dashboard/reportes"
+      />
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-6">

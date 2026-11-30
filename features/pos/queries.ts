@@ -185,7 +185,7 @@ export const JORNADA = { desde: 8, hasta: 21 };
  */
 export async function diasDeCaja(
   fecha: Date,
-  alcance: { esGlobal: boolean; localId: string | null },
+  alcance: { esGlobal: boolean; localId: string | null; razonSocialId?: string | null },
 ): Promise<DiaDeCaja[]> {
   if (!alcance.esGlobal && !alcance.localId) return [];
 
@@ -209,6 +209,8 @@ export async function diasDeCaja(
       abiertaEn: { lt: hasta },
       OR: [{ cerradaEn: null }, { cerradaEn: { gte: desde } }],
       ...(alcance.localId ? { localId: alcance.localId } : {}),
+      // Filtro por empresa (reporte de caja): solo los locales de esa razón social
+      ...(alcance.razonSocialId ? { local: { razonSocialId: alcance.razonSocialId } } : {}),
     },
     include: incluir,
     orderBy: { abiertaEn: "asc" },

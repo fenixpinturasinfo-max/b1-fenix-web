@@ -7,15 +7,23 @@ import { prisma } from "@/lib/prisma";
  * Vive en una sola fila. Si la fila no existe —o la base no responde— rigen estos valores:
  * el catálogo publicado, que es como se comportaba el sitio antes de existir la opción.
  */
+export type PoliticaTransferencia = "PERMITIR" | "AVISAR" | "BLOQUEAR";
+
 export interface ConfiguracionGeneral {
   /** ¿La web pública muestra artículos, precios y carro de compras? */
   catalogoWebPublicado: boolean;
+  /** ¿Se usa el precio de oferta (el "precio antes" tachado)? */
+  ofertasHabilitadas: boolean;
+  /** Transferencias de stock entre tiendas de distinta razón social. */
+  transferenciasEntreEmpresas: PoliticaTransferencia;
   actualizadoEn: Date | null;
   actualizadoPor: string | null;
 }
 
 const POR_DEFECTO: ConfiguracionGeneral = {
   catalogoWebPublicado: true,
+  ofertasHabilitadas: false,
+  transferenciasEntreEmpresas: "AVISAR",
   actualizadoEn: null,
   actualizadoPor: null,
 };
@@ -29,6 +37,8 @@ const leer = unstable_cache(
     if (!fila) return POR_DEFECTO;
     return {
       catalogoWebPublicado: fila.catalogoWebPublicado,
+      ofertasHabilitadas: fila.ofertasHabilitadas,
+      transferenciasEntreEmpresas: fila.transferenciasEntreEmpresas,
       actualizadoEn: fila.actualizadoEn,
       actualizadoPor: fila.actualizadoPor,
     };
@@ -45,6 +55,11 @@ export async function getConfiguracionGeneral(): Promise<ConfiguracionGeneral> {
   } catch {
     return POR_DEFECTO;
   }
+}
+
+/** ¿Se editan y se muestran precios de oferta (tachados)? */
+export async function ofertasHabilitadas(): Promise<boolean> {
+  return (await getConfiguracionGeneral()).ofertasHabilitadas;
 }
 
 /** Atajo para la web pública: ¿se muestran artículos y se puede comprar? */

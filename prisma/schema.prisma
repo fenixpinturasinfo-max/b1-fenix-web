@@ -41,6 +41,31 @@ model PermisoPerfil {
   @@index([rol])
 }
 
+/// Transferir stock entre tiendas de distinta razón social es, legalmente, una venta entre
+/// empresas (requiere guía o factura). Cada negocio decide cuánto lo controla el sistema.
+enum PoliticaTransferencia {
+  PERMITIR // se transfiere sin avisos, como entre tiendas de la misma empresa
+  AVISAR   // se transfiere, pero se advierte y el documento queda marcado
+  BLOQUEAR // no se puede: hay que hacerlo como venta y compra
+}
+
+/// Empresa (RUT) dueña de una o más tiendas. Sus datos encabezan boletas, facturas y
+/// órdenes de compra de esas tiendas. Se administra en Configuración › Razones sociales.
+model RazonSocial {
+  id          String  @id @default(cuid())
+  razonSocial String
+  rut         String  @unique // canónico: sin puntos, con guion (lib/rut.ts)
+  giro        String?
+  direccion   String? // casa matriz / domicilio tributario
+  comuna      String?
+  representanteNombre String?
+  representanteRut    String?
+  activo      Boolean  @default(true)
+  creadoEn    DateTime @default(now())
+
+  locales Local[]
+}
+
 /// Configuración general del sistema: una sola fila (id = "general"), editable desde
 /// Configuración › General. Sin fila rigen los valores por defecto (lib/configuracion.ts).
 model ConfiguracionGeneral {
@@ -49,6 +74,13 @@ model ConfiguracionGeneral {
   /// Si es false, la web pública no muestra artículos ni precios y no se puede comprar
   /// en línea. El POS y el inventario no se ven afectados.
   catalogoWebPublicado Boolean @default(true)
+
+  /// Si es false, el precio de oferta (Producto.precioAnterior) no se edita ni se muestra
+  /// en ninguna parte. Los valores guardados se conservan para cuando se vuelva a activar.
+  ofertasHabilitadas Boolean @default(false)
+
+  /// Qué pasa al transferir stock entre tiendas de distinta razón social.
+  transferenciasEntreEmpresas PoliticaTransferencia @default(AVISAR)
 
   actualizadoEn  DateTime @updatedAt
   /// Nombre de quien hizo el último cambio (texto: sirve aunque la cuenta se elimine).
@@ -123,6 +155,9 @@ model Local {
   // Casa matriz: recibe las solicitudes de reposición de los demás locales
   esMatriz  Boolean  @default(false)
   creadoEn  DateTime @default(now())
+  // Empresa dueña de la tienda. Opcional solo para no romper tiendas antiguas.
+  razonSocialId String?
+  razonSocial   RazonSocial? @relation(fields: [razonSocialId], references: [id], onDelete: SetNull)
 
   usuarios     Usuario[]
   stocks       StockLocal[]
@@ -138,6 +173,8 @@ model Local {
   solicitudesDescuento SolicitudDescuento[]
   retirosCuenta        RetiroCuenta[]
   pedidosOnline        PedidoOnline[]
+
+  @@index([razonSocialId])
 }
 
 // ─────────────────────────── Catálogo ───────────────────────────

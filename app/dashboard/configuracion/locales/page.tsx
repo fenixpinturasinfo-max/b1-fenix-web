@@ -2,14 +2,22 @@ import { requireSeccion } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { LocalCard } from "@/features/stores/components/LocalCard";
 import { NuevoLocalModal } from "@/features/stores/components/NuevoLocalModal";
+import { formatearRut } from "@/lib/rut";
 
 export default async function LocalesPage() {
   await requireSeccion("config.locales");
 
-  const locales = await prisma.local.findMany({
-    include: { _count: { select: { usuarios: { where: { activo: true } } } } },
-    orderBy: { creadoEn: "asc" },
-  });
+  const [locales, empresas] = await Promise.all([
+    prisma.local.findMany({
+      include: {
+        _count: { select: { usuarios: { where: { activo: true } } } },
+        razonSocial: { select: { razonSocial: true } },
+      },
+      orderBy: { creadoEn: "asc" },
+    }),
+    prisma.razonSocial.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
+  ]);
+  const razonesSociales = empresas.map((e) => ({ id: e.id, nombre: e.razonSocial, rut: formatearRut(e.rut) }));
 
   const activos = locales.filter((l) => l.activo).length;
 
@@ -23,7 +31,7 @@ export default async function LocalesPage() {
             aparecen en la tienda online, el carro y el POS.
           </p>
         </div>
-        <NuevoLocalModal />
+        <NuevoLocalModal razonesSociales={razonesSociales} />
       </div>
 
       <div className="space-y-4">
@@ -38,7 +46,10 @@ export default async function LocalesPage() {
               comuna: l.comuna,
               horario: l.horario,
               esMatriz: l.esMatriz,
+              razonSocialId: l.razonSocialId,
+              razonSocialNombre: l.razonSocial?.razonSocial ?? null,
             }}
+            razonesSociales={razonesSociales}
             usuarios={l._count.usuarios}
             activo={l.activo}
           />

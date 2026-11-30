@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { puedeVer } from "@/lib/auth/permissions";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { ofertasHabilitadas } from "@/lib/configuracion";
 
 /** Cuántas filas de la plantilla llevan los desplegables (categoría, marca, unidad, tipo, destacado). */
 const FILAS_CON_VALIDACION = 1000;
@@ -33,6 +34,8 @@ export async function GET() {
       orderBy: { unidad: "asc" },
     }),
   ]);
+  // Ofertas apagadas (Configuración › General): la plantilla no trae la columna de oferta.
+  const conOfertas = await ofertasHabilitadas();
   const nombresCategorias = categorias.map((c) => c.nombre);
   const nombresMarcas = marcasProductos.map((m) => m.marca).slice(0, 80);
   const nombresTipos = tiposProductos.map((t) => t.tipo as string);
@@ -53,7 +56,9 @@ export async function GET() {
     "3. SKU: déjalo vacío para que el sistema lo genere automáticamente.",
     "4. Categoría: elige una opción del desplegable de la columna E. Si escribes una categoría que no existe, esa fila quedará marcada como error al importar.",
     "5. Si el SKU que escribes ya existe en el catálogo, esa fila actualiza el producto en vez de crear uno nuevo.",
-    "6. Precio anterior: complétalo solo si quieres mostrar una oferta (debe ser mayor al precio de venta). Los precios se guardan en pesos, sin decimales.",
+    conOfertas
+      ? "6. Precio anterior: complétalo solo si quieres mostrar una oferta (debe ser mayor al precio de venta). Los precios se guardan en pesos, sin decimales."
+      : "6. Los precios se guardan en pesos, sin decimales.",
     "7. El stock por local no se carga aquí: se ingresa después con una Entrada de inventario, por local.",
     "8. Imagen (URL): pega el link \"Compartir\" de la foto en la carpeta Inventario de Google Drive (clic derecho → Compartir → Copiar enlace). La carpeta debe estar compartida como \"Cualquier persona con el enlace\". También puedes subir la foto después desde la ficha del producto con el botón \"Subir foto\".",
     "9. Guarda el archivo en formato .xlsx (no lo conviertas a CSV) y súbelo en \"Importar productos\".",
@@ -77,7 +82,7 @@ export async function GET() {
     { header: "Tipo", key: "tipo", width: 24 },
     { header: "Precio costo", key: "precioCosto", width: 14 },
     { header: "Precio venta", key: "precioVenta", width: 14 },
-    { header: "Precio anterior (oferta)", key: "precioAnterior", width: 22 },
+    ...(conOfertas ? [{ header: "Precio anterior (oferta)", key: "precioAnterior", width: 22 }] : []),
     { header: "Imagen (URL)", key: "imagen", width: 32 },
     { header: "Destacado (Sí/No)", key: "destacado", width: 18 },
   ];
@@ -161,8 +166,8 @@ export async function GET() {
         showErrorMessage: false,
       };
     }
-    // Destacado (columna L): estricta.
-    hoja.getCell(`L${r}`).dataValidation = {
+    // Destacado: estricta. Su columna se corre una a la izquierda si no hay columna de oferta.
+    hoja.getCell(`${conOfertas ? "L" : "K"}${r}`).dataValidation = {
       type: "list",
       allowBlank: true,
       formulae: ['"Sí,No"'],

@@ -1,6 +1,7 @@
 import { esRolGlobal } from "@/lib/auth/permissions";
 import { requireSeccion } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
+import { getConfiguracionGeneral } from "@/lib/configuracion";
 import { getLocalesActivos } from "@/lib/cache";
 import { MovementForm } from "@/features/inventory/components/MovementForm";
 
@@ -12,14 +13,17 @@ export default async function RegistrarDocumentoPage({
   const session = await requireSeccion("inventario.registrar");
   const { producto: productoParam } = await searchParams;
 
-  const [productos, locales, stockRows] = await Promise.all([
+  const [productos, locales, stockRows, empresas, config] = await Promise.all([
     prisma.producto.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     getLocalesActivos(),
     prisma.stockLocal.findMany({
       where: { local: { activo: true } },
       select: { productoId: true, localId: true, cantidad: true },
     }),
+    prisma.razonSocial.findMany({ select: { id: true, razonSocial: true } }),
+    getConfiguracionGeneral(),
   ]);
+  const nombreEmpresa = new Map(empresas.map((e) => [e.id, e.razonSocial]));
 
   // productoId → localId → stock
   const stocks: Record<string, Record<string, number>> = {};
@@ -62,7 +66,13 @@ export default async function RegistrarDocumentoPage({
               codigoBarra: p.codigoBarra,
               costo: p.precioCosto,
             }))}
-            locales={locales.map((l) => ({ id: l.id, nombre: l.nombre }))}
+            locales={locales.map((l) => ({
+              id: l.id,
+              nombre: l.nombre,
+              razonSocialId: l.razonSocialId,
+              razonSocial: l.razonSocialId ? (nombreEmpresa.get(l.razonSocialId) ?? null) : null,
+            }))}
+            politicaEntreEmpresas={config.transferenciasEntreEmpresas}
             localFijo={esRolGlobal(session.rol) ? null : session.localId}
             productoDefault={productoDefault}
             stocks={stocks}

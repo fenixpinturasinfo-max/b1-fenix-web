@@ -65,9 +65,12 @@ export function MovementForm({
   localFijo,
   productoDefault,
   stocks,
+  politicaEntreEmpresas = "PERMITIR",
 }: {
   productos: ProductoMovimiento[];
-  locales: { id: string; nombre: string }[];
+  locales: { id: string; nombre: string; razonSocialId?: string | null; razonSocial?: string | null }[];
+  /** Regla para transferir entre tiendas de distinta razón social (Configuración › General) */
+  politicaEntreEmpresas?: "PERMITIR" | "AVISAR" | "BLOQUEAR";
   /** id del local del usuario (null = rol global, elige) */
   localFijo: string | null;
   /** preselección al venir desde la tabla de stock */
@@ -122,8 +125,24 @@ export function MovementForm({
   const valorizado = completas.reduce((t, l) => t + l.cantidad * l.precio, 0);
 
   const destinoInvalido = esTransferencia && (!localDestinoId || localDestinoId === origenId);
+
+  // ¿La transferencia cruza de una razón social a otra? Solo se sabe si ambas tiendas
+  // tienen la suya asignada; el servidor vuelve a comprobarlo al registrar.
+  const localOrigen = locales.find((l) => l.id === origenId);
+  const localDestino = locales.find((l) => l.id === localDestinoId);
+  const entreEmpresas =
+    esTransferencia &&
+    !!localOrigen?.razonSocialId &&
+    !!localDestino?.razonSocialId &&
+    localOrigen.razonSocialId !== localDestino.razonSocialId;
+  const bloqueadaEntreEmpresas = entreEmpresas && politicaEntreEmpresas === "BLOQUEAR";
+
   const puedeEnviar =
-    !pending && completas.length > 0 && conError.length === 0 && !destinoInvalido;
+    !pending &&
+    completas.length > 0 &&
+    conError.length === 0 &&
+    !destinoInvalido &&
+    !bloqueadaEntreEmpresas;
 
   const payload = completas.map((l) => ({
     productoId: l.productoId!,
@@ -305,6 +324,21 @@ export function MovementForm({
           {pending ? "Registrando…" : `Registrar ${cfg.label.toLowerCase()} (${completas.length})`}
         </button>
 
+        {entreEmpresas && politicaEntreEmpresas !== "PERMITIR" && (
+          <p
+            role={bloqueadaEntreEmpresas ? "alert" : "status"}
+            className={`w-full rounded-xl px-4 py-3 text-sm font-semibold ${
+              bloqueadaEntreEmpresas ? "bg-fenix-600/10 text-fenix-600" : "bg-[#f59e0b]/10 text-[#b45309]"
+            }`}
+          >
+            {bloqueadaEntreEmpresas ? "✋ " : "⚠ "}
+            {localOrigen?.nombre} y {localDestino?.nombre} pertenecen a razones sociales distintas (
+            {localOrigen?.razonSocial} → {localDestino?.razonSocial}).{" "}
+            {bloqueadaEntreEmpresas
+              ? "La transferencia entre empresas está bloqueada: debe hacerse como venta y compra."
+              : "Es una venta entre empresas: el documento quedará marcado para emitir la guía o factura."}
+          </p>
+        )}
         {destinoInvalido && completas.length > 0 && (
           <p className="w-full text-sm font-semibold text-slate-500">
             Selecciona el local de destino para continuar.

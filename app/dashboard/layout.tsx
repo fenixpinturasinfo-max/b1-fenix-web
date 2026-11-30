@@ -1,3 +1,4 @@
+import { tiendasSinRazonSocial } from "@/lib/razon-social";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import Image from "next/image";
@@ -72,11 +73,12 @@ export default async function DashboardLayout({
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [visibles, cookieStore, avisos] = await Promise.all([
+  const [visibles, cookieStore, avisos, sinRazonSocial] = await Promise.all([
     seccionesVisibles(session.rol),
     cookies(),
     // Corre en cada navegación, así que son solo `count()`. Ver features/dashboard/avisos.ts
     avisosDe(session),
+    tiendasSinRazonSocial(session),
   ]);
   const tema = cookieStore.get("fenix-theme")?.value;
   // Avisos silenciados. La campana los recalcula en el cliente, pero se leen acá para que
@@ -159,6 +161,29 @@ export default async function DashboardLayout({
             </div>
           </header>
 
+          {/* Tienda sin razón social: no puede operar. Se dice arriba de todo y con el
+              camino para resolverlo, en vez de dejar que cada pantalla falle por separado. */}
+          {sinRazonSocial.length > 0 && (
+            <div
+              role="alert"
+              className="border-b border-[#f59e0b]/40 bg-[#f59e0b]/10 px-4 py-3 text-sm text-[#b45309] sm:px-6 print:hidden"
+            >
+              <b>
+                {sinRazonSocial.length === 1
+                  ? `La tienda ${sinRazonSocial[0]} no tiene razón social asignada.`
+                  : `Hay ${sinRazonSocial.length} tiendas sin razón social asignada: ${sinRazonSocial.join(", ")}.`}
+              </b>{" "}
+              No {sinRazonSocial.length === 1 ? "puede" : "pueden"} abrir caja, vender, comprar ni mover stock hasta
+              que se elija.{" "}
+              {visibles.some((s) => s.id === "config.locales") ? (
+                <a href="/dashboard/configuracion/locales" className="font-bold underline">
+                  Asignarla en Configuración › Locales
+                </a>
+              ) : (
+                "Pídele a un administrador que la asigne en Configuración › Locales."
+              )}
+            </div>
+          )}
           <main className="flex-1 p-4 sm:p-6 print:p-0">{children}</main>
         </div>
       </div>

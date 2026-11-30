@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { products as productosRespaldo } from "./products";
 import type { Product } from "../types";
+import { ofertasHabilitadas } from "@/lib/configuracion";
 
 /**
  * El catálogo público identifica los locales por su slug heredado del mock
@@ -19,13 +20,14 @@ const CODIGO_A_SLUG: Record<string, string> = { SB: "san-bernardo", BU: "buin" }
  */
 export async function getProductosPublicos(): Promise<Product[]> {
   try {
-    const [productos, locales] = await Promise.all([
+    const [productos, locales, conOfertas] = await Promise.all([
       prisma.producto.findMany({
         where: { activo: true },
         include: { categoria: true, stocks: true },
         orderBy: { creadoEn: "asc" },
       }),
       prisma.local.findMany({ select: { id: true, codigo: true } }),
+      ofertasHabilitadas(),
     ]);
     if (productos.length === 0) return productosRespaldo;
 
@@ -43,7 +45,8 @@ export async function getProductosPublicos(): Promise<Product[]> {
       tipo: p.tipo ?? undefined,
       unidad: p.unidad ?? undefined,
       precioVenta: p.precioVenta,
-      precioAnterior: p.precioAnterior ?? undefined,
+      // Ofertas apagadas (Configuración › General): sin precio tachado en la tienda
+      precioAnterior: conOfertas ? (p.precioAnterior ?? undefined) : undefined,
       imagen: p.imagen ?? undefined,
       destacado: p.destacado,
       stock: Object.fromEntries(

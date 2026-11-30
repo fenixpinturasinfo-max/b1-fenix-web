@@ -1,5 +1,6 @@
 "use server";
 
+import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
@@ -9,6 +10,7 @@ import { formatCLP } from "@/lib/format";
 import { enviarCorreo } from "@/lib/email";
 import { resolverDescuento } from "@/features/descuentos/resolver";
 import { montoDesdePorcentaje } from "@/lib/descuento";
+import { lineasEmisor } from "@/lib/emisor";
 import { normalizarRut } from "@/lib/rut";
 
 export interface ActionState {
@@ -45,6 +47,9 @@ export async function abrirCaja(
     const montoApertura = Math.trunc(Number(formData.get("montoApertura") ?? -1));
 
     if (!localId) return { error: "Local inválido." };
+    // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+    const sinRazonSocial = await faltaRazonSocial(localId);
+    if (sinRazonSocial) return { error: sinRazonSocial };
     if (montoApertura < 0 || Number.isNaN(montoApertura)) {
       return { error: "Ingresa el efectivo inicial (puede ser 0)." };
     }
@@ -195,7 +200,7 @@ export async function enviarBoletaEmail(
     const venta = await prisma.venta.findUnique({
       where: { id: ventaId },
       include: {
-        local: true,
+        local: { include: { razonSocial: true } },
         usuario: true,
         detalle: { include: { producto: true } },
       },
@@ -222,10 +227,18 @@ export async function enviarBoletaEmail(
       )
       .join("");
 
+    const escapar = (t: string) =>
+      t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const emisor = lineasEmisor(venta.local.razonSocial);
+    const emisorHtml = emisor
+      ? `<p style="margin:4px 0;font-size:12px;color:#555;"><b>${escapar(emisor[0])}</b><br>${emisor.slice(1).map(escapar).join("<br>")}</p>`
+      : "";
+
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:420px;margin:0 auto;color:#101828;">
         <div style="text-align:center;padding:16px 0;">
           <h2 style="margin:0;">PINTURAS FENIX</h2>
+          ${emisorHtml}
           <p style="margin:4px 0;color:#555;">${venta.local.nombre}<br>
           <span style="font-size:12px;">${venta.local.direccion}, ${venta.local.comuna}</span></p>
         </div>
@@ -367,6 +380,9 @@ export async function registrarVenta(
       return { error: "Necesitas una caja abierta para vender." };
     }
     const localId = caja.localId;
+    // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+    const sinRazonSocial = await faltaRazonSocial(localId);
+    if (sinRazonSocial) return { error: sinRazonSocial };
 
     // Precios reales desde la BD (nunca del cliente)
     const ids = lineas.map((l) => l.productoId);

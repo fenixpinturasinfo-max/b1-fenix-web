@@ -1,5 +1,6 @@
 "use server";
 
+import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
@@ -62,6 +63,9 @@ export async function emitirFactura(
     if (!clienteId) return { error: "Selecciona el cliente: una factura necesita RUT." };
     if (!localId) return { error: "Selecciona el local que emite." };
     if (!validaLocal(session, localId)) return { error: "No puedes facturar desde otro local." };
+    // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+    const sinRazonSocial = await faltaRazonSocial(localId);
+    if (sinRazonSocial) return { error: sinRazonSocial };
     if (!esCondicionValida(condicionPago)) return { error: "Condición de pago inválida." };
 
     const p = partesSantiago();

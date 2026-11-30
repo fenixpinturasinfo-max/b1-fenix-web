@@ -13,6 +13,13 @@ export const getLocalesActivos = unstable_cache(
   { tags: ["locales"], revalidate: 600 },
 );
 
+/** ¿Ya se cargó alguna razón social? Desde ese momento las tiendas deben tener la suya. */
+export const getHayRazonesSociales = unstable_cache(
+  async () => (await prisma.razonSocial.count()) > 0,
+  ["hay-razones-sociales"],
+  { tags: ["locales"], revalidate: 600 },
+);
+
 export const getCategorias = unstable_cache(
   () => prisma.categoria.findMany({ orderBy: { nombre: "asc" } }),
   ["categorias"],

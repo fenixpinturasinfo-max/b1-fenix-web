@@ -303,6 +303,14 @@ export const SECCIONES: Seccion[] = [
     permiteLectura: true,
     descripcion: "Sucursales, casa matriz y horarios",
   },
+  {
+    id: "config.empresas",
+    modulo: "configuracion",
+    label: "Razones sociales",
+    href: "/dashboard/configuracion/razones-sociales",
+    permiteLectura: true,
+    descripcion: "Empresas (RUT) dueñas de las tiendas y sus representantes legales",
+  },
 ];
 
 export const seccionPorId = new Map(SECCIONES.map((s) => [s.id, s]));

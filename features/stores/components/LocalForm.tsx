@@ -11,12 +11,29 @@ export interface LocalData {
   comuna: string;
   horario: string | null;
   esMatriz?: boolean;
+  razonSocialId?: string | null;
+  /** Nombre de su razón social, para mostrarlo en la tarjeta. */
+  razonSocialNombre?: string | null;
+}
+
+export interface OpcionRazonSocial {
+  id: string;
+  nombre: string;
+  rut: string;
 }
 
 const input =
   "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-navy-950 outline-none transition focus:border-electric-500";
 
-export function LocalForm({ local, onDone }: { local?: LocalData; onDone?: () => void }) {
+export function LocalForm({
+  local,
+  razonesSociales = [],
+  onDone,
+}: {
+  local?: LocalData;
+  razonesSociales?: OpcionRazonSocial[];
+  onDone?: () => void;
+}) {
   const [state, action, pending] = useActionState<ActionState, FormData>(guardarLocal, {});
 
   return (
@@ -86,6 +103,34 @@ export function LocalForm({ local, onDone }: { local?: LocalData; onDone?: () =>
           placeholder="Lun a Vie 9:00–18:30 · Sáb 9:30–14:00"
           className={input}
         />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor={`rs-${local?.id ?? "new"}`}>
+          Razón social {razonesSociales.length > 0 && "*"}
+        </label>
+        {razonesSociales.length > 0 ? (
+          <select
+            id={`rs-${local?.id ?? "new"}`}
+            name="razonSocialId"
+            required
+            defaultValue={local?.razonSocialId ?? ""}
+            className={input}
+          >
+            <option value="" disabled>— Selecciona —</option>
+            {razonesSociales.map((r) => (
+              <option key={r.id} value={r.id}>{r.nombre} · {r.rut}</option>
+            ))}
+          </select>
+        ) : (
+          <p className="flex min-h-11 items-center text-sm text-slate-500">
+            <span>
+              Aún no hay razones sociales.{" "}
+              <a href="/dashboard/configuracion/razones-sociales" className="font-bold text-electric-600 hover:underline">
+                Crear la primera
+              </a>
+            </span>
+          </p>
+        )}
       </div>
       <div className="flex items-end">
         <label className="flex h-11 items-center gap-2 text-sm font-semibold text-slate-700">

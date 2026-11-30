@@ -1,5 +1,6 @@
 "use server";
 
+import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
@@ -78,6 +79,9 @@ export async function registrarRetiro(
 
     if (!clienteId) return { error: "Selecciona el cliente." };
     if (!localId) return { error: "Local inválido." };
+    // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+    const sinRazonSocial = await faltaRazonSocial(localId);
+    if (sinRazonSocial) return { error: sinRazonSocial };
     if (!Array.isArray(lineas) || lineas.length === 0) {
       return { error: "Agrega al menos un producto." };
     }

@@ -1,11 +1,13 @@
 "use server";
 
+import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
 import { exigirEscritura } from "@/lib/auth/guards";
 import { normalizarImagenProducto } from "@/lib/imagen-producto";
+import { getConfiguracionGeneral, ofertasHabilitadas } from "@/lib/configuracion";
 
 export interface ActionState {
   error?: string;
@@ -241,11 +243,14 @@ export async function registrarDocumentoMovimiento(
     const tipo = String(formData.get("tipo") ?? "") as TipoDocumento;
     const localId = String(formData.get("localId") ?? "");
     const localDestinoId = String(formData.get("localDestinoId") ?? "");
-    const nota = String(formData.get("nota") ?? "").trim() || null;
+    let nota = String(formData.get("nota") ?? "").trim() || null;
 
     if (!TIPOS_MOVIMIENTO.includes(tipo)) return { error: "Tipo de movimiento inválido." };
     if (!localId) return { error: "Selecciona el local." };
     if (!validaLocal(session, localId)) return { error: "No puedes operar otro local." };
+    // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+    const sinRazonSocial = await faltaRazonSocial(localId);
+    if (sinRazonSocial) return { error: sinRazonSocial };
 
     const lineas = parseLineas(String(formData.get("lineas") ?? "[]"));
     if (!lineas) return { error: "Hay líneas con datos inválidos. Revisa las cantidades." };
@@ -264,9 +269,36 @@ export async function registrarDocumentoMovimiento(
       }
       const destino = await prisma.local.findFirst({
         where: { id: localDestinoId, activo: true },
-        select: { id: true },
+        select: { id: true, razonSocial: { select: { id: true, razonSocial: true } } },
       });
       if (!destino) return { error: "El local de destino no existe o está inactivo." };
+      // El destino también opera: recibe stock a nombre de su empresa
+      const destinoSinRazonSocial = await faltaRazonSocial(localDestinoId);
+      if (destinoSinRazonSocial) return { error: destinoSinRazonSocial };
+
+      // Entre tiendas de distinta razón social la transferencia es, legalmente, una venta
+      // entre empresas. Qué hacer lo decide Configuración › General. Si alguna tienda aún
+      // no tiene razón social asignada, no hay con qué comparar y se trata como interna.
+      const origen = await prisma.local.findUnique({
+        where: { id: localId },
+        select: { razonSocial: { select: { id: true, razonSocial: true } } },
+      });
+      const rsOrigen = origen?.razonSocial;
+      const rsDestino = destino.razonSocial;
+      if (rsOrigen && rsDestino && rsOrigen.id !== rsDestino.id) {
+        const { transferenciasEntreEmpresas: politica } = await getConfiguracionGeneral();
+        if (politica === "BLOQUEAR") {
+          return {
+            error: `No se puede transferir entre razones sociales distintas (${rsOrigen.razonSocial} → ${rsDestino.razonSocial}). Debe hacerse como venta y compra.`,
+          };
+        }
+        if (politica === "AVISAR") {
+          // La marca queda en la nota del documento: se ve en el historial de movimientos
+          // y le sirve a contabilidad para emitir la guía o factura entre empresas.
+          const marca = `[Entre razones sociales: ${rsOrigen.razonSocial} → ${rsDestino.razonSocial}]`;
+          nota = nota ? `${marca} ${nota}` : marca;
+        }
+      }
     }
 
     // Los productos deben existir y estar activos
@@ -544,6 +576,9 @@ export async function previsualizarImportacionProductos(
     hoja.getRow(1).eachCell((cell, colNumber) => {
       indice[celdaTexto(cell.value)] = colNumber;
     });
+    // Ofertas apagadas (Configuración › General): aunque el archivo traiga la columna de
+    // oferta (plantilla antigua), se ignora y cada producto conserva la que tenía.
+    if (!(await ofertasHabilitadas())) delete indice[COL.precioAnterior];
     const col = (nombre: string) => indice[nombre];
     if (!col(COL.nombre) || !col(COL.marca) || !col(COL.categoria) || !col(COL.precioVenta)) {
       return { error: "El archivo no tiene las columnas esperadas. Descarga la plantilla nuevamente." };
@@ -597,7 +632,7 @@ export async function previsualizarImportacionProductos(
       const precioVenta = celdaPrecio(row.getCell(col(COL.precioVenta)).value);
       const skuRaw = col(COL.sku) ? celdaTexto(row.getCell(col(COL.sku)).value).toUpperCase() : "";
       const precioCostoRaw = col(COL.precioCosto) ? celdaPrecio(row.getCell(col(COL.precioCosto)).value) : 0;
-      const precioAnteriorRaw = col(COL.precioAnterior)
+      const precioAnteriorCelda = col(COL.precioAnterior)
         ? celdaPrecio(row.getCell(col(COL.precioAnterior)).value)
         : null;
       const tipoCelda = col(COL.tipo) ? celdaTexto(row.getCell(col(COL.tipo)).value) || null : null;
@@ -636,7 +671,7 @@ export async function previsualizarImportacionProductos(
         marcarError(`La categoría "${categoriaNombre}" no existe. Usa el desplegable de la plantilla.`);
         return;
       }
-      if (precioAnteriorRaw !== null && precioAnteriorRaw <= precioVenta) {
+      if (precioAnteriorCelda !== null && precioAnteriorCelda <= precioVenta) {
         marcarError("El precio anterior (oferta) debe ser mayor al precio de venta.");
         return;
       }
@@ -686,6 +721,10 @@ export async function previsualizarImportacionProductos(
       const esNuevo = !existente;
       // Tipo y Unidad son opcionales: con una plantilla antigua (sin esas columnas)
       // el producto conserva lo que ya tenía en vez de quedar en blanco.
+      // Igual con la oferta: sin columna, se conserva la que el producto ya tenía.
+      const precioAnteriorRaw = col(COL.precioAnterior)
+        ? precioAnteriorCelda
+        : (existente?.precioAnterior ?? null);
       const tipo = col(COL.tipo) ? tipoCelda : (existente?.tipo ?? null);
       const unidad = col(COL.unidad) ? unidadCelda : (existente?.unidad ?? null);
 

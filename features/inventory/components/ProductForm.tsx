@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { crearProducto, type ActionState } from "../actions";
 import { FotoProductoInput } from "./FotoProductoInput";
+import { PrecioInput } from "@/components/ui/PrecioInput";
 
 interface CategoriaOption {
   id: string;
@@ -151,13 +152,13 @@ export function ProductForm({
                 <label htmlFor="p-venta" className="mb-1 block text-sm font-semibold text-slate-700">
                   Precio venta (CLP) *
                 </label>
-                <input id="p-venta" name="precioVenta" type="number" min={1} required className={input} />
+                <PrecioInput id="p-venta" name="precioVenta" required />
               </div>
               <div>
                 <label htmlFor="p-costo" className="mb-1 block text-sm font-semibold text-slate-700">
                   Precio costo (CLP)
                 </label>
-                <input id="p-costo" name="precioCosto" type="number" min={0} className={input} />
+                <PrecioInput id="p-costo" name="precioCosto" />
               </div>
               <div>
                 <label htmlFor="p-sku" className="mb-1 block text-sm font-semibold text-slate-700">

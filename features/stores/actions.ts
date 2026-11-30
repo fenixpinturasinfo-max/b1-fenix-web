@@ -15,6 +15,7 @@ async function requireAdmin() {
 
 function revalidar() {
   revalidatePath("/dashboard/configuracion/locales");
+  revalidatePath("/dashboard/configuracion/razones-sociales"); // lista las tiendas de cada empresa
   revalidatePath("/"); // la landing muestra los locales
   revalidateTag("locales", "max"); // cache compartido de lookups (lib/cache.ts)
 }
@@ -33,12 +34,22 @@ export async function guardarLocal(
     const comuna = String(formData.get("comuna") ?? "").trim();
     const horario = String(formData.get("horario") ?? "").trim() || null;
     const esMatriz = formData.get("esMatriz") === "on";
+    const razonSocialId = String(formData.get("razonSocialId") ?? "") || null;
 
     if (!codigo || !nombre || !direccion || !comuna) {
       return { error: "Completa código, nombre, dirección y comuna." };
     }
     if (!/^[A-Z0-9]{2,4}$/.test(codigo)) {
       return { error: "El código debe tener 2 a 4 letras/números (ej: SB, BU, ML1)." };
+    }
+
+    // Si ya existen razones sociales, toda tienda debe decir a cuál pertenece: de eso
+    // dependen el RUT de sus boletas y el control de transferencias entre empresas.
+    if (razonSocialId) {
+      const rs = await prisma.razonSocial.findUnique({ where: { id: razonSocialId }, select: { id: true } });
+      if (!rs) return { error: "La razón social elegida ya no existe. Recarga la página." };
+    } else if ((await prisma.razonSocial.count()) > 0) {
+      return { error: "Elige la razón social a la que pertenece la tienda." };
     }
 
     const existente = await prisma.local.findUnique({ where: { codigo } });
@@ -54,11 +65,11 @@ export async function guardarLocal(
       if (id) {
         await tx.local.update({
           where: { id },
-          data: { codigo, nombre, direccion, comuna, horario, esMatriz },
+          data: { codigo, nombre, direccion, comuna, horario, esMatriz, razonSocialId },
         });
       } else {
         await tx.local.create({
-          data: { codigo, nombre, direccion, comuna, horario, esMatriz },
+          data: { codigo, nombre, direccion, comuna, horario, esMatriz, razonSocialId },
         });
       }
     });

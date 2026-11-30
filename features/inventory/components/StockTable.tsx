@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { actualizarParametros, editarProducto, type ActionState } from "../actions";
 import { formatCLP } from "@/lib/format";
 import { Paginacion } from "@/components/ui/Paginacion";
+import { PrecioInput } from "@/components/ui/PrecioInput";
 import { FotoProductoInput } from "./FotoProductoInput";
 
 export interface StockPorLocal {
@@ -252,11 +253,11 @@ function EditProductoModal({
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">Precio venta *</label>
-            <input name="precioVenta" type="number" min={1} required defaultValue={p.precioVenta} className={input} />
+            <PrecioInput name="precioVenta" required defaultValue={p.precioVenta} />
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">Precio costo (CPP)</label>
-            <input name="precioCosto" type="number" min={0} defaultValue={p.precioCosto} className={input} />
+            <PrecioInput name="precioCosto" defaultValue={p.precioCosto} />
           </div>
           <div className="sm:col-span-2">
             <span className="mb-1 block text-sm font-semibold text-slate-700">

@@ -1,5 +1,6 @@
 "use server";
 
+import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
@@ -129,6 +130,12 @@ export async function iniciarPagoWebpay(
         ? locales.find((l) => slugDeLocal(l.codigo) === localSlug)
         : (locales.find((l) => l.esMatriz) ?? locales[0]);
     if (!local) return { error: "Selecciona el local de retiro." };
+
+    // La tienda que entrega debe tener razón social asignada (lib/razon-social.ts). Al
+    // público no se le habla de configuración interna: se le ofrece el otro camino.
+    if (await faltaRazonSocial(local.id)) {
+      return { error: "Por ahora no podemos tomar pedidos en línea para esta tienda. Escríbenos por WhatsApp y coordinamos tu compra." };
+    }
 
     // ── Productos y precios reales ──
     const skus = items.map((i) => i.sku);

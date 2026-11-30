@@ -1,5 +1,6 @@
 "use server";
 
+import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -43,6 +44,9 @@ export async function crearOC(
   }
 
   if (!proveedorId || !localDestinoId) return { error: "Selecciona proveedor y local de destino." };
+  // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+  const sinRazonSocial = await faltaRazonSocial(localDestinoId);
+  if (sinRazonSocial) return { error: sinRazonSocial };
   if (!Array.isArray(lineas) || lineas.length === 0) return { error: "Agrega al menos una línea." };
   for (const l of lineas) {
     if (!l.productoId || Math.trunc(l.cantidad) <= 0 || Math.trunc(l.costoUnitario) < 0) {
@@ -608,6 +612,9 @@ export async function recepcionarOC(
     if (!esRolGlobal(session.rol) && session.localId !== oc.localDestinoId) {
       return { error: "Solo el local de destino puede recepcionar." };
     }
+    // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+    const sinRazonSocial = await faltaRazonSocial(oc.localDestinoId);
+    if (sinRazonSocial) return { error: sinRazonSocial };
 
     // Validar cantidades contra lo pendiente
     const efectivas = recepciones

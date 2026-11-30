@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireSeccion } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { formatCLP } from "@/lib/format";
+import { lineasEmisor } from "@/lib/emisor";
 import { PrintButton } from "@/features/pos/components/PrintButton";
 import { AutoPrint } from "@/features/pos/components/AutoPrint";
 import { EmailBoletaForm } from "@/features/pos/components/EmailBoletaForm";
@@ -34,7 +35,7 @@ export default async function BoletaPage({
   const venta = await prisma.venta.findUnique({
     where: { id },
     include: {
-      local: true,
+      local: { include: { razonSocial: true } },
       usuario: true,
       descuentoAutorizadoPor: { select: { nombre: true } },
       detalle: { include: { producto: true } },
@@ -46,6 +47,8 @@ export default async function BoletaPage({
   if (!esRolGlobal(session.rol) && venta.localId !== session.localId) notFound();
 
   const folio = `${venta.local.codigo}-${String(venta.correlativo).padStart(6, "0")}`;
+  // Datos legales de la empresa dueña de la tienda (si ya se le asignó razón social)
+  const emisor = lineasEmisor(venta.local.razonSocial);
 
   return (
     <div className="mx-auto max-w-md space-y-5">
@@ -64,7 +67,15 @@ export default async function BoletaPage({
       <div className="rounded-2xl border border-slate-200 bg-white p-8 print:rounded-none print:border-0 print:p-0">
         <div className="text-center">
           <p className="text-xl font-black text-navy-950">PINTURAS FENIX</p>
-          <p className="text-sm text-slate-600">{venta.local.nombre}</p>
+          {emisor && (
+            <div className="mt-1 text-xs text-slate-600 print:text-black">
+              <p className="font-bold">{emisor[0]}</p>
+              {emisor.slice(1).map((l) => (
+                <p key={l}>{l}</p>
+              ))}
+            </div>
+          )}
+          <p className="mt-1 text-sm text-slate-600">{venta.local.nombre}</p>
           <p className="text-xs text-slate-500">
             {venta.local.direccion}, {venta.local.comuna}
           </p>

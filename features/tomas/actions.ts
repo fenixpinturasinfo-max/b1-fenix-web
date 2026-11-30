@@ -1,5 +1,6 @@
 "use server";
 
+import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal, type SessionPayload } from "@/lib/auth/permissions";
@@ -61,6 +62,9 @@ export async function abrirToma(
 
     if (!localId) return { error: "Selecciona el local." };
     if (!validaLocal(session, localId)) return { error: "No puedes operar otro local." };
+    // La tienda debe tener razón social asignada para operar (lib/razon-social.ts)
+    const sinRazonSocial = await faltaRazonSocial(localId);
+    if (sinRazonSocial) return { error: sinRazonSocial };
     if (!ALCANCES_VALIDOS.includes(alcance)) return { error: "Alcance inválido." };
     if (alcance !== "TOTAL" && alcance !== "ALTO_VALOR" && !filtro) {
       return { error: "Elige qué vas a contar." };

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { ofertasHabilitadas } from "@/lib/configuracion";
 import { prisma } from "@/lib/prisma";
 import { exigirEscritura } from "@/lib/auth/guards";
 
@@ -111,8 +112,11 @@ export async function actualizarPrecio(
     if (!productoId || precioVenta <= 0 || precioCosto < 0) {
       return { error: "Ingresa precios válidos (venta mayor a 0)." };
     }
-    if (precioAnterior !== null && precioAnterior <= precioVenta) {
-      return { error: "El precio anterior (oferta) debe ser mayor al precio de venta." };
+    // Ofertas apagadas (Configuración › General): el campo no viene en el formulario y el
+    // precio de oferta guardado no se toca, para que vuelva tal cual al reactivarlas.
+    const conOfertas = await ofertasHabilitadas();
+    if (conOfertas && precioAnterior !== null && precioAnterior <= precioVenta) {
+      return { error: "El precio antes de la oferta debe ser mayor al precio de venta." };
     }
     if (codigoBarra) {
       const duplicado = await prisma.producto.findUnique({ where: { codigoBarra } });
@@ -123,7 +127,13 @@ export async function actualizarPrecio(
 
     await prisma.producto.update({
       where: { id: productoId },
-      data: { precioCosto, precioVenta, precioAnterior, codigoBarra, imagen },
+      data: {
+        precioCosto,
+        precioVenta,
+        ...(conOfertas ? { precioAnterior } : {}),
+        codigoBarra,
+        imagen,
+      },
     });
 
     revalidatePath("/dashboard/precios");

@@ -15,7 +15,8 @@
     "db:studio": "prisma studio",
     "correo:probar": "tsx scripts/probar-correo.ts",
     "drive:autorizar": "tsx scripts/autorizar-drive.ts",
-    "catalogo:reemplazar": "tsx scripts/reemplazar-catalogo.ts"
+    "catalogo:reemplazar": "tsx scripts/reemplazar-catalogo.ts",
+    "empresas:demo": "tsx scripts/razones-sociales-demo.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.0",
