@@ -1,16 +1,22 @@
+import Link from "next/link";
 import { esRolGlobal, puedeEscribir } from "@/lib/auth/permissions";
 import { requireSeccion } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { AbrirCajaForm, CerrarCajaForm } from "@/features/pos/components/CajaForms";
 import { PosVenta, type PosProducto } from "@/features/pos/components/PosVenta";
 import { MovimientosCaja } from "@/features/pos/components/MovimientosCaja";
-import { saldoMovimientos } from "@/features/pos/caja";
+import { esDescuadre, saldoMovimientos } from "@/features/pos/caja";
 import { formatCLP } from "@/lib/format";
 import { SECCION_DESCUENTO } from "@/lib/descuento";
 import { topeDe } from "@/features/descuentos/topes";
 
-export default async function PosPage() {
+export default async function PosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cerrada?: string }>;
+}) {
   const session = await requireSeccion("ventas.pos");
+  const { cerrada } = await searchParams;
   // Si el cajero ya puede descontar, el modal no le pide credenciales de supervisor.
   const puedeDescontar = await puedeEscribir(session.rol, SECCION_DESCUENTO);
   const tope = puedeDescontar ? null : await topeDe(session.rol);
@@ -31,9 +37,18 @@ export default async function PosPage() {
   });
 
   if (!caja) {
+    // Resultado del arqueo recién cerrado (solo el propio: el id viaja en la URL)
+    const recien = cerrada
+      ? await prisma.cajaSesion.findFirst({
+          where: { id: cerrada, usuarioId: session.sub, estado: "CERRADA" },
+          select: { montoCierre: true, montoEsperado: true, diferencia: true, local: { select: { nombre: true } } },
+        })
+      : null;
+
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-black text-navy-950">POS / Ventas</h1>
+        {recien && <ResultadoArqueo {...recien} />}
         <AbrirCajaForm
           locales={locales.map((l) => ({ id: l.id, nombre: l.nombre }))}
           localFijo={esRolGlobal(session.rol) ? null : session.localId}
@@ -62,9 +77,6 @@ export default async function PosPage() {
   }));
 
   const totalVentas = caja.ventas.reduce((n, v) => n + v.total, 0);
-  const ventasEfectivo = caja.ventas
-    .filter((v) => v.medioPago === "EFECTIVO")
-    .reduce((n, v) => n + v.total, 0);
   const saldoMovs = saldoMovimientos(caja.movimientos);
 
   return (
@@ -77,12 +89,12 @@ export default async function PosPage() {
             {formatCLP(totalVentas)})
           </p>
         </div>
-        <a
+        <Link
           href="/dashboard/pos/boletas"
           className="h-10 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold leading-10 text-slate-600 transition hover:border-electric-500 hover:text-electric-600"
         >
           Ver boletas →
-        </a>
+        </Link>
       </div>
 
       <PosVenta
@@ -114,14 +126,7 @@ export default async function PosPage() {
           )}
         </div>
 
-        <CerrarCajaForm
-          cajaId={caja.id}
-          montoApertura={caja.montoApertura}
-          ventasEfectivo={ventasEfectivo}
-          saldoMovimientos={saldoMovs}
-          totalVentas={totalVentas}
-          nVentas={caja.ventas.length}
-        />
+        <CerrarCajaForm cajaId={caja.id} nVentas={caja.ventas.length} />
 
         <MovimientosCaja
           cajaId={caja.id}
@@ -135,6 +140,50 @@ export default async function PosPage() {
           }))}
         />
       </div>
+    </div>
+  );
+}
+
+function ResultadoArqueo({
+  montoCierre,
+  montoEsperado,
+  diferencia,
+  local,
+}: {
+  montoCierre: number | null;
+  montoEsperado: number | null;
+  diferencia: number | null;
+  local: { nombre: string };
+}) {
+  const dif = diferencia ?? 0;
+  const descuadre = esDescuadre(dif);
+  return (
+    <div
+      role="status"
+      className={`mx-auto max-w-md rounded-2xl border p-6 ${descuadre ? "border-fenix-600/40 bg-fenix-600/5" : "border-lime-400/50 bg-lime-400/10"}`}
+    >
+      <h2 className="text-lg font-bold text-navy-950">Caja cerrada · {local.nombre}</h2>
+      <dl className="mt-3 space-y-1.5 text-sm">
+        <div className="flex justify-between">
+          <dt className="text-slate-600">Efectivo contado</dt>
+          <dd className="font-semibold tabular-nums text-navy-950">{formatCLP(montoCierre ?? 0)}</dd>
+        </div>
+        <div className="flex justify-between">
+          <dt className="text-slate-600">Efectivo esperado</dt>
+          <dd className="font-semibold tabular-nums text-navy-950">{formatCLP(montoEsperado ?? 0)}</dd>
+        </div>
+        <div className="flex justify-between border-t border-slate-200 pt-1.5">
+          <dt className="font-bold text-navy-950">{dif === 0 ? "Cuadrada" : dif > 0 ? "Sobrante" : "Faltante"}</dt>
+          <dd className={`font-black tabular-nums ${descuadre ? "text-fenix-600" : "text-[#4d7c0f]"}`}>
+            {dif === 0 ? "✓" : formatCLP(Math.abs(dif))}
+          </dd>
+        </div>
+      </dl>
+      {descuadre && (
+        <p className="mt-3 text-xs text-slate-600">
+          La diferencia quedó registrada en el turno y tu encargado la verá en Reportes › Caja y turnos.
+        </p>
+      )}
     </div>
   );
 }

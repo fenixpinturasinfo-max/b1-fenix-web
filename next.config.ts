@@ -19,6 +19,25 @@ const nextConfig: NextConfig = {
   // Las fotos de producto viajan por Server Action ya reducidas en el navegador (~100-300 KB),
   // pero el tope por defecto es 1 MB y una foto grande que no se pudo reducir lo supera.
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
+  // Cabeceras de seguridad para todo el sitio. No se fija una CSP completa: el formulario
+  // de Webpay, el script inline del tema y las fotos de Drive necesitarían una lista
+  // cuidadosa de orígenes. `frame-ancestors` sí: nadie debe poder enmarcar el sistema
+  // (clickjacking sobre el POS o la aprobación de descuentos).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+        ],
+      },
+    ];
+  },
   images: {
     localPatterns: [
       // Imágenes locales sin query string

@@ -10,7 +10,13 @@ interface LocalOption {
 }
 
 /** Botón "＋ Nuevo usuario" que abre el formulario en modal (mismo patrón que Nuevo producto) */
-export function NuevoUsuarioModal({ locales }: { locales: LocalOption[] }) {
+export function NuevoUsuarioModal({
+  locales,
+  puedeTocarAdmins,
+}: {
+  locales: LocalOption[];
+  puedeTocarAdmins: boolean;
+}) {
   const [abierto, setAbierto] = useState(false);
   const [sucio, setSucio] = useState(false);
 
@@ -38,6 +44,7 @@ export function NuevoUsuarioModal({ locales }: { locales: LocalOption[] }) {
         >
           <UserForm
             locales={locales}
+            puedeTocarAdmins={puedeTocarAdmins}
             onChange={() => setSucio(true)}
             onDone={() => setSucio(false)}
           />

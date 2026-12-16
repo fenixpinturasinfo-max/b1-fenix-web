@@ -9,6 +9,7 @@ import {
 } from "../actions";
 import { CierreVenta, TiraUltimaVenta, type VentaCerrada } from "./CierreVenta";
 import { formatCLP } from "@/lib/format";
+import { urlImagenProducto } from "@/lib/imagen-producto";
 import { IconTrash } from "@/components/ui/icons";
 import {
   DescuentoBoton,
@@ -258,6 +259,8 @@ export function PosVenta({
   // Vuelto (solo efectivo, cálculo en pantalla)
   const pagaConNum = pagaCon === "" ? null : Math.trunc(Number(pagaCon));
   const vuelto = pagaConNum !== null ? pagaConNum - total : null;
+  /** Efectivo declarado que no alcanza: cobrar así deja la caja corta desde la primera venta. */
+  const pagoInsuficiente = medioPago === "EFECTIVO" && total > 0 && vuelto !== null && vuelto < 0;
   const billetes = [1000, 2000, 5000, 10000, 20000];
   const sugerencias = [
     total,
@@ -352,8 +355,9 @@ export function PosVenta({
                 {p.imagen ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={p.imagen}
+                    src={urlImagenProducto(p.imagen, 200) ?? undefined}
                     alt=""
+                    referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                     loading="lazy"
                   />
@@ -722,11 +726,16 @@ export function PosVenta({
 
             <button
               type="submit"
-              disabled={pending || lineas.length === 0}
+              disabled={pending || lineas.length === 0 || pagoInsuficiente}
               className="bg-flame h-14 w-full rounded-xl text-lg font-black text-white transition hover:opacity-90 disabled:opacity-40"
             >
               {pending ? "Registrando…" : `Cobrar ${formatCLP(total)}`}
             </button>
+            {pagoInsuficiente && (
+              <p className="text-center text-xs font-semibold text-fenix-600">
+                El pago no alcanza: corrige “Paga con” o bórralo para cobrar sin calcular vuelto.
+              </p>
+            )}
           </form>
 
           {/* El cierre se muestra en CierreVenta, fuera del panel: el aviso pegado acá

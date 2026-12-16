@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EditarUsuarioModal } from "./EditarUsuarioModal";
 import { toggleUsuarioActivo } from "../actions";
 import { ROLES_OPCIONES, rolLabel } from "../roles";
 import { BuscadorLista, ChipsFiltro, TablaScroll, theadSticky } from "@/components/ui/lista";
@@ -11,6 +12,7 @@ export interface UsuarioItem {
   nombre: string;
   email: string;
   rol: string;
+  localId: string | null;
   localNombre: string | null;
   activo: boolean;
 }
@@ -22,11 +24,20 @@ const PAGINA = 10;
 export function UsuariosList({
   usuarios,
   sessionUserId,
+  locales,
+  escribe,
+  puedeTocarAdmins,
 }: {
   usuarios: UsuarioItem[];
   /** El usuario logueado no puede desactivarse a sí mismo */
   sessionUserId: string;
+  locales: { id: string; nombre: string }[];
+  /** Permiso de escritura en Usuarios: sin él, la lista es de solo lectura */
+  escribe: boolean;
+  /** Solo un Administrador edita cuentas de Administrador */
+  puedeTocarAdmins: boolean;
 }) {
+  const [editando, setEditando] = useState<UsuarioItem | null>(null);
   const [query, setQuery] = useState("");
   const [estado, setEstado] = useState<Estado>("TODOS");
   const [rol, setRol] = useState("");
@@ -111,16 +122,29 @@ export function UsuariosList({
                 </span>
               </td>
               <td className="px-5 py-3 text-right">
-                {u.id !== sessionUserId && (
-                  <form action={toggleUsuarioActivo}>
-                    <input type="hidden" name="id" value={u.id} />
+                {escribe && (u.rol !== "ADMINISTRADOR" || puedeTocarAdmins) && (
+                  <div className="flex justify-end gap-2">
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={() => setEditando(u)}
+                      aria-label={`Editar ${u.nombre}`}
                       className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-electric-500 hover:text-electric-600"
                     >
-                      {u.activo ? "Desactivar" : "Activar"}
+                      Editar
                     </button>
-                  </form>
+                    {u.id !== sessionUserId && (
+                      <form action={toggleUsuarioActivo}>
+                        <input type="hidden" name="id" value={u.id} />
+                        <button
+                          type="submit"
+                          aria-label={`${u.activo ? "Desactivar" : "Activar"} ${u.nombre}`}
+                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-electric-500 hover:text-electric-600"
+                        >
+                          {u.activo ? "Desactivar" : "Activar"}
+                        </button>
+                      </form>
+                    )}
+                  </div>
                 )}
               </td>
             </tr>
@@ -145,6 +169,17 @@ export function UsuariosList({
           onChange={setPagina}
         />
       </div>
+
+      {editando && (
+        <EditarUsuarioModal
+          key={editando.id}
+          usuario={editando}
+          locales={locales}
+          esUnoMismo={editando.id === sessionUserId}
+          puedeTocarAdmins={puedeTocarAdmins}
+          onClose={() => setEditando(null)}
+        />
+      )}
     </div>
   );
 }

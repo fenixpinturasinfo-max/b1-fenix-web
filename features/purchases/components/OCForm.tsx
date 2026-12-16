@@ -1,5 +1,6 @@
 "use client";
 
+import { useEnvioUnico } from "@/lib/useEnvioUnico";
 import { useActionState, useState } from "react";
 import { crearOC, type ActionState } from "../actions";
 import { formatCLP } from "@/lib/format";
@@ -53,6 +54,7 @@ export function OCForm({
   solicitudIds?: string[];
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(crearOC, {});
+  const unico = useEnvioUnico(pending);
   const [proveedorId, setProveedorId] = useState(inicialProveedorId ?? "");
   const [localId, setLocalId] = useState(localFijo ?? locales[0]?.id ?? "");
   const [fechaRequerida, setFechaRequerida] = useState(() => fechaISO(7));
@@ -89,7 +91,7 @@ export function OCForm({
   }));
 
   return (
-    <form action={action} className="space-y-5">
+    <form action={action} onSubmit={unico} className="space-y-5">
       <input type="hidden" name="lineas" value={JSON.stringify(payload)} />
       <input type="hidden" name="proveedorId" value={proveedorId} />
       <input type="hidden" name="fechaRequerida" value={fechaRequerida} />

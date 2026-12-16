@@ -13,7 +13,8 @@
  *
  * Variables de entorno (ver .env.example):
  *   GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN,
- *   GOOGLE_DRIVE_FOLDER_ID
+ *   GOOGLE_DRIVE_FOLDER_ID           carpeta Inventario (fotos de producto)
+ *   GOOGLE_DRIVE_BANNERS_FOLDER_ID   carpeta Banners (opcional; sin ella no se suben banners)
  */
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -30,18 +31,24 @@ interface ConfigDrive {
   folderId: string;
 }
 
-function leerConfig(): ConfigDrive | null {
+/** Carpeta de destino: fotos de producto o banners de la tienda, cada una por su lado. */
+export type CarpetaDrive = "inventario" | "banners";
+
+function leerConfig(carpeta: CarpetaDrive = "inventario"): ConfigDrive | null {
   const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET;
   const refreshToken = process.env.GOOGLE_DRIVE_REFRESH_TOKEN;
-  const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID;
+  const folderId =
+    carpeta === "banners"
+      ? process.env.GOOGLE_DRIVE_BANNERS_FOLDER_ID
+      : process.env.GOOGLE_DRIVE_FOLDER_ID;
   if (!clientId || !clientSecret || !refreshToken || !folderId) return null;
   return { clientId, clientSecret, refreshToken, folderId };
 }
 
 /** `true` si las cuatro variables están definidas (para mostrar u ocultar el botón). */
-export function driveConfigurado(): boolean {
-  return leerConfig() !== null;
+export function driveConfigurado(carpeta: CarpetaDrive = "inventario"): boolean {
+  return leerConfig(carpeta) !== null;
 }
 
 /** Access token de ~1 hora. Se pide en cada subida: es una llamada barata y evita cachés con estado. */
@@ -81,8 +88,9 @@ export async function subirImagenADrive(
   bytes: Uint8Array,
   nombre: string,
   mimeType: string,
+  carpeta: CarpetaDrive = "inventario",
 ): Promise<ArchivoSubido> {
-  const cfg = leerConfig();
+  const cfg = leerConfig(carpeta);
   if (!cfg) throw new Error("[drive] no configurado: faltan variables GOOGLE_DRIVE_*");
 
   const token = await accessToken(cfg);

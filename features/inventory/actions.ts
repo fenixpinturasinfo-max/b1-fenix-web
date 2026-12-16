@@ -6,6 +6,7 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
 import { exigirEscritura } from "@/lib/auth/guards";
+import { lineaDesdeTexto } from "@/lib/linea";
 import { normalizarImagenProducto } from "@/lib/imagen-producto";
 import { getConfiguracionGeneral, ofertasHabilitadas } from "@/lib/configuracion";
 
@@ -47,6 +48,7 @@ export async function crearProducto(
     const codigoBarra = String(formData.get("codigoBarra") ?? "").trim() || null;
     const tipo = String(formData.get("tipo") ?? "").trim() || null;
     const unidad = String(formData.get("unidad") ?? "").trim().toUpperCase() || null;
+    const linea = lineaDesdeTexto(formData.get("linea"));
     const precioVenta = Math.trunc(Number(formData.get("precioVenta") ?? 0));
     const precioCosto = Math.trunc(Number(formData.get("precioCosto") ?? 0));
     const imagenRes = normalizarImagenProducto(String(formData.get("imagen") ?? ""));
@@ -80,7 +82,7 @@ export async function crearProducto(
     }
 
     const producto = await prisma.producto.create({
-      data: { nombre, marca, categoriaId, tipo, unidad, sku, codigoBarra, slug, precioVenta, precioCosto, imagen },
+      data: { nombre, marca, categoriaId, tipo, unidad, linea, sku, codigoBarra, slug, precioVenta, precioCosto, imagen },
     });
 
     revalidatePath("/dashboard/inventario");
@@ -108,6 +110,7 @@ export async function editarProducto(
     const codigoBarra = String(formData.get("codigoBarra") ?? "").trim() || null;
     const tipo = String(formData.get("tipo") ?? "").trim() || null;
     const unidad = String(formData.get("unidad") ?? "").trim().toUpperCase() || null;
+    const linea = lineaDesdeTexto(formData.get("linea"));
     const precioVenta = Math.trunc(Number(formData.get("precioVenta") ?? 0));
     const precioCosto = Math.trunc(Number(formData.get("precioCosto") ?? 0));
     const imagenRes = normalizarImagenProducto(String(formData.get("imagen") ?? ""));
@@ -130,7 +133,7 @@ export async function editarProducto(
 
     await prisma.producto.update({
       where: { id: productoId },
-      data: { nombre, marca, categoriaId, tipo, unidad, codigoBarra, precioVenta, precioCosto, imagen, activo },
+      data: { nombre, marca, categoriaId, tipo, unidad, linea, codigoBarra, precioVenta, precioCosto, imagen, activo },
     });
 
     revalidatePath("/dashboard/inventario");
@@ -489,6 +492,7 @@ interface FilaAplicar {
   categoriaId: string;
   tipo: string | null;
   unidad: string | null;
+  linea: "AUTOMOTRIZ" | "DECORATIVA" | null;
   codigoBarra: string | null;
   precioVenta: number;
   precioCosto: number;
@@ -540,6 +544,7 @@ const COL = {
   precioAnterior: "Precio anterior (oferta)",
   imagen: "Imagen (URL)",
   destacado: "Destacado (Sí/No)",
+  linea: "Línea",
 } as const;
 
 /** Lee el .xlsx subido, valida cada fila y arma la vista previa (nada se guarda todavía). */
@@ -596,6 +601,7 @@ export async function previsualizarImportacionProductos(
           categoriaId: true,
           tipo: true,
           unidad: true,
+          linea: true,
           codigoBarra: true,
           precioCosto: true,
           precioVenta: true,
@@ -639,6 +645,7 @@ export async function previsualizarImportacionProductos(
       const unidadCelda = col(COL.unidad)
         ? celdaTexto(row.getCell(col(COL.unidad)).value).toUpperCase() || null
         : null;
+      const lineaCelda = col(COL.linea) ? celdaTexto(row.getCell(col(COL.linea)).value) : "";
       const codigoBarraRaw = col(COL.codigoBarra) ? celdaTexto(row.getCell(col(COL.codigoBarra)).value) : "";
       const imagenRaw = col(COL.imagen) ? celdaTexto(row.getCell(col(COL.imagen)).value) : "";
       const destacadoRaw = col(COL.destacado)
@@ -727,6 +734,14 @@ export async function previsualizarImportacionProductos(
         : (existente?.precioAnterior ?? null);
       const tipo = col(COL.tipo) ? tipoCelda : (existente?.tipo ?? null);
       const unidad = col(COL.unidad) ? unidadCelda : (existente?.unidad ?? null);
+      // Línea: sin columna (plantilla antigua) o celda vacía se conserva la del producto;
+      // un producto nuevo sin línea nace Automotriz, que es casi todo el catálogo.
+      const lineaLeida = lineaDesdeTexto(lineaCelda);
+      if (lineaCelda && !lineaLeida) {
+        marcarError(`Línea "${lineaCelda}" no válida: usa Automotriz o Decorativa.`);
+        return;
+      }
+      const linea = lineaLeida ?? existente?.linea ?? (esNuevo ? "AUTOMOTRIZ" : null);
 
       let slug = existente?.slug ?? slugify(nombre);
       if (esNuevo && slugsUsados.has(slug)) slug = `${slug}-${sku.toLowerCase()}`;
@@ -739,6 +754,7 @@ export async function previsualizarImportacionProductos(
           existente!.categoriaId === categoria.id &&
           (existente!.tipo ?? null) === tipo &&
           (existente!.unidad ?? null) === unidad &&
+          (existente!.linea ?? null) === linea &&
           (existente!.codigoBarra ?? null) === codigoBarra &&
           existente!.precioCosto === precioCosto &&
           existente!.precioVenta === precioVenta &&
@@ -779,6 +795,7 @@ export async function previsualizarImportacionProductos(
         categoriaId: categoria.id,
         tipo,
         unidad,
+        linea,
         codigoBarra,
         precioVenta,
         precioCosto,
@@ -843,6 +860,7 @@ export async function aplicarImportacionProductos(
                   categoriaId: f.categoriaId,
                   tipo: f.tipo ?? null,
                   unidad: f.unidad ?? null,
+                  linea: lineaDesdeTexto(f.linea),
                   codigoBarra: f.codigoBarra,
                   precioVenta: f.precioVenta,
                   precioCosto: f.precioCosto,
@@ -859,6 +877,7 @@ export async function aplicarImportacionProductos(
                   categoriaId: f.categoriaId,
                   tipo: f.tipo ?? null,
                   unidad: f.unidad ?? null,
+                  linea: lineaDesdeTexto(f.linea),
                   codigoBarra: f.codigoBarra,
                   precioVenta: f.precioVenta,
                   precioCosto: f.precioCosto,

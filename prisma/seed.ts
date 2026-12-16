@@ -6,6 +6,7 @@
  */
 import "dotenv/config";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { categories, products } from "../features/catalog/data/products";
@@ -169,7 +170,8 @@ async function main() {
 
   // ── Usuario administrador ──
   const adminEmail = "admin@pinturasfenix.cl";
-  const adminPassword = "Fenix2026!"; // ⚠️ cambiar después del primer login
+  // `SEED_PASSWORD` del .env o una generada al azar: nunca una clave fija en el repo.
+  const adminPassword = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
   await prisma.usuario.upsert({
     where: { email: adminEmail },
     update: {},

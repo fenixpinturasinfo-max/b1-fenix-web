@@ -14,6 +14,7 @@
  */
 import "dotenv/config";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
@@ -22,8 +23,11 @@ const adapter = new PrismaPg({
 });
 const prisma = new PrismaClient({ adapter });
 
-/** Clave única para todas las cuentas de prueba. Cambiar antes de usar en producción. */
-const CLAVE = "Fenix2026!";
+/**
+ * Clave para las cuentas de prueba: `SEED_PASSWORD` del .env, o una generada al azar que
+ * se imprime al final. Nunca una fija en el código: el repo la publicaría.
+ */
+const CLAVE = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
 const RESETEAR = process.env.RESET === "1";
 
 /** Código del local que actúa como casa matriz (recibe las solicitudes de reposición) */

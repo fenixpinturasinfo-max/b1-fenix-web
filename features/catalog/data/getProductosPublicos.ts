@@ -18,6 +18,9 @@ const CODIGO_A_SLUG: Record<string, string> = { SB: "san-bernardo", BU: "buin" }
  * Si la BD no responde o aún no tiene productos cargados, cae al mock de
  * respaldo para que la landing nunca se caiga.
  */
+/** El mock de respaldo es todo automotriz: así "¿Qué vas a pintar?" tampoco queda vacía. */
+const respaldo = (): Product[] => productosRespaldo.map((p) => ({ ...p, linea: p.linea ?? "AUTOMOTRIZ" }));
+
 export async function getProductosPublicos(): Promise<Product[]> {
   try {
     const [productos, locales, conOfertas] = await Promise.all([
@@ -29,7 +32,7 @@ export async function getProductosPublicos(): Promise<Product[]> {
       prisma.local.findMany({ select: { id: true, codigo: true } }),
       ofertasHabilitadas(),
     ]);
-    if (productos.length === 0) return productosRespaldo;
+    if (productos.length === 0) return respaldo();
 
     const localIdASlug = new Map(
       locales.map((l) => [l.id, CODIGO_A_SLUG[l.codigo] ?? l.codigo.toLowerCase()]),
@@ -44,6 +47,7 @@ export async function getProductosPublicos(): Promise<Product[]> {
       categoriaNombre: p.categoria.nombre,
       tipo: p.tipo ?? undefined,
       unidad: p.unidad ?? undefined,
+      linea: p.linea ?? undefined,
       precioVenta: p.precioVenta,
       // Ofertas apagadas (Configuración › General): sin precio tachado en la tienda
       precioAnterior: conOfertas ? (p.precioAnterior ?? undefined) : undefined,
@@ -54,6 +58,6 @@ export async function getProductosPublicos(): Promise<Product[]> {
       ),
     }));
   } catch {
-    return productosRespaldo;
+    return respaldo();
   }
 }

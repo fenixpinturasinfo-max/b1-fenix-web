@@ -1,5 +1,5 @@
 import { esRolGlobal } from "@/lib/auth/permissions";
-import { requireSeccion } from "@/lib/auth/guards";
+import { requireSeccionConNivel } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { formatCLP } from "@/lib/format";
 import { inicioDia } from "@/lib/fechas";
@@ -18,7 +18,7 @@ export default async function FacturasPage({
 }: {
   searchParams: Promise<{ estado?: string }>;
 }) {
-  const session = await requireSeccion("compras.facturas");
+  const { session, escribe } = await requireSeccionConNivel("compras.facturas");
   const { estado } = await searchParams;
   const filtroInicial = FILTROS.includes(estado as FiltroFactura)
     ? (estado as FiltroFactura)
@@ -34,6 +34,7 @@ export default async function FacturasPage({
       ordenCompra: { include: { localDestino: true } },
       notasCredito: true,
       lineas: { include: { producto: true } },
+      pagadaPor: { select: { nombre: true } },
     },
     orderBy: { creadoEn: "desc" },
     take: 300,
@@ -62,7 +63,8 @@ export default async function FacturasPage({
     (f) => f.fechaVencimiento && f.fechaVencimiento < ahora,
   ).length;
 
-  const puedeMarcar = esRolGlobal(session.rol) || session.rol === "JEFE_LOCAL";
+  // Igual que el servidor (exigirPagoFactura): escritura en Facturas, y solo admin/gerencia o encargado
+  const puedeMarcar = escribe && (esRolGlobal(session.rol) || session.rol === "JEFE_LOCAL");
   const rows: FacturaRow[] = facturas.map((f) => {
     const vencida = f.estado === "ABIERTA" && f.fechaVencimiento !== null && f.fechaVencimiento < ahora;
     return {
@@ -86,6 +88,11 @@ export default async function FacturasPage({
             ? "PAGADA"
             : "ANULADA",
       puedeMarcarPagada: f.estado === "ABIERTA" && puedeMarcar,
+      puedeDeshacerPago: f.estado === "PAGADA" && puedeMarcar,
+      pagada:
+        f.estado === "PAGADA" && f.pagadaEn
+          ? `${fmt.format(f.pagadaEn)}${f.pagadaPor ? ` · ${f.pagadaPor.nombre}` : ""}`
+          : null,
       lineas: f.lineas.map((l) => ({
         id: l.id,
         producto: l.producto.nombre,

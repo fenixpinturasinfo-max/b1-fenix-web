@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   anularPorAbandono,
   confirmarRetornoWebpay,
-} from "@/features/checkout/actions";
+} from "@/features/checkout/retorno";
 import { urlSitio } from "@/lib/webpay";
 
 /**

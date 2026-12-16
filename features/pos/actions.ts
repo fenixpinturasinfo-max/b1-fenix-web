@@ -2,16 +2,20 @@
 
 import { faltaRazonSocial } from "@/lib/razon-social";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { esRolGlobal } from "@/lib/auth/permissions";
+import { esRolGlobal, puedeEscribir, puedeVer } from "@/lib/auth/permissions";
+import { getSession } from "@/lib/auth/session";
+import { excedeLimite, registrarIntento } from "@/lib/limite";
 import { exigirEscritura } from "@/lib/auth/guards";
 import { esperadoEnCaja, TIPOS_MOV, type TipoMovCaja } from "./caja";
-import { formatCLP } from "@/lib/format";
 import { enviarCorreo } from "@/lib/email";
 import { resolverDescuento } from "@/features/descuentos/resolver";
 import { montoDesdePorcentaje } from "@/lib/descuento";
 import { lineasEmisor } from "@/lib/emisor";
 import { normalizarRut } from "@/lib/rut";
+import { conReintentoDeFolio } from "@/lib/folio";
+import { cajaAbiertaBloqueada } from "./cajaBloqueo";
 
 export interface ActionState {
   error?: string;
@@ -103,6 +107,7 @@ export async function registrarMovimientoCaja(
     // Validar y crear en la misma transacción: dos envíos simultáneos pasarían los dos
     // el chequeo y dejarían la caja en negativo. Es la única invariante de dinero acá.
     const resultado = await prisma.$transaction(async (tx) => {
+      if (!(await cajaAbiertaBloqueada(tx, caja.id))) return { cerrada: true as const };
       if (tipo !== "INGRESO") {
         const [ventas, movs] = await Promise.all([
           tx.venta.findMany({
@@ -116,7 +121,7 @@ export async function registrarMovimientoCaja(
           ventas.reduce((n, v) => n + v.total, 0),
           movs,
         );
-        if (monto > disponible) return { error: disponible };
+        if (monto > disponible) return { cerrada: false as const };
       }
       await tx.movimientoCaja.create({
         data: { cajaSesionId: caja.id, tipo, monto, motivo, usuarioId: session.sub },
@@ -124,8 +129,11 @@ export async function registrarMovimientoCaja(
       return null;
     });
 
+    if (resultado?.cerrada) return { error: "Caja no encontrada o ya cerrada." };
     if (resultado) {
-      return { error: `Solo hay ${formatCLP(resultado.error)} en efectivo en la caja.` };
+      // Sin cifra: con arqueo ciego, decir cuánto "debería haber" le daría al cajero el
+      // número a declarar al cierre. Se dice que no alcanza, no cuánto hay.
+      return { error: "Ese monto supera el efectivo que debería haber en la caja. Revisa el monto." };
     }
 
     revalidatePath("/dashboard/pos");
@@ -139,47 +147,58 @@ export async function cerrarCaja(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  let cerradaId: string;
   try {
     const session = await requirePos();
     const cajaId = String(formData.get("cajaId") ?? "");
-    const montoCierre = Math.trunc(Number(formData.get("montoCierre") ?? -1));
-    const notaCierre = String(formData.get("notaCierre") ?? "").trim() || null;
+    const crudo = String(formData.get("montoCierre") ?? "").trim();
+    const montoCierre = Math.trunc(Number(crudo));
+    const notaCierre = String(formData.get("notaCierre") ?? "").trim().slice(0, 200) || null;
 
-    if (montoCierre < 0 || Number.isNaN(montoCierre)) {
+    if (crudo === "" || !Number.isFinite(montoCierre) || montoCierre < 0) {
       return { error: "Ingresa el efectivo contado." };
     }
 
-    const caja = await prisma.cajaSesion.findUnique({
-      where: { id: cajaId },
-      include: {
-        ventas: { where: { estado: "COMPLETADA", medioPago: "EFECTIVO" } },
-        movimientos: true,
-      },
-    });
+    const caja = await prisma.cajaSesion.findUnique({ where: { id: cajaId } });
     if (!caja || caja.estado !== "ABIERTA" || caja.usuarioId !== session.sub) {
       return { error: "Caja no encontrada o ya cerrada." };
     }
 
-    const ventasEfectivo = caja.ventas.reduce((n, v) => n + v.total, 0);
-    const montoEsperado = esperadoEnCaja(caja.montoApertura, ventasEfectivo, caja.movimientos);
-
-    await prisma.cajaSesion.update({
-      where: { id: caja.id },
-      data: {
-        estado: "CERRADA",
-        montoCierre,
-        montoEsperado,
-        diferencia: montoCierre - montoEsperado,
-        notaCierre,
-        cerradaEn: new Date(),
-      },
+    // Arqueo ciego: el esperado se calcula recién acá, con la caja bloqueada, y el cajero
+    // lo ve solo después de declarar lo contado. Bloquearla hace que una venta en curso
+    // termine antes (y quede en el arqueo) y que un doble envío no cierre dos veces.
+    const cerro = await prisma.$transaction(async (tx) => {
+      if (!(await cajaAbiertaBloqueada(tx, caja.id))) return false;
+      const [ventas, movs] = await Promise.all([
+        tx.venta.aggregate({
+          where: { cajaSesionId: caja.id, estado: "COMPLETADA", medioPago: "EFECTIVO" },
+          _sum: { total: true },
+        }),
+        tx.movimientoCaja.findMany({ where: { cajaSesionId: caja.id }, select: { tipo: true, monto: true } }),
+      ]);
+      const montoEsperado = esperadoEnCaja(caja.montoApertura, ventas._sum.total ?? 0, movs);
+      await tx.cajaSesion.update({
+        where: { id: caja.id },
+        data: {
+          estado: "CERRADA",
+          montoCierre,
+          montoEsperado,
+          diferencia: montoCierre - montoEsperado,
+          notaCierre,
+          cerradaEn: new Date(),
+        },
+      });
+      return true;
     });
-
-    revalidatePath("/dashboard/pos");
-    return { ok: "Caja cerrada." };
+    if (!cerro) return { error: "La caja ya estaba cerrada." };
+    cerradaId = caja.id;
   } catch {
     return { error: "Error al cerrar la caja." };
   }
+
+  revalidatePath("/dashboard/pos");
+  // El resultado del arqueo se muestra en el POS, ya con la caja cerrada
+  redirect(`/dashboard/pos?cerrada=${cerradaId}`);
 }
 
 // ─────────────── Boleta por correo ───────────────
@@ -189,7 +208,15 @@ export async function enviarBoletaEmail(
   formData: FormData,
 ): Promise<ActionState> {
   try {
-    const session = await requirePos();
+    // Se envía desde el cierre de venta del POS y desde el detalle en Boletas: basta con
+    // tener acceso a cualquiera de los dos.
+    const session = await getSession();
+    if (
+      !session ||
+      !((await puedeEscribir(session.rol, "ventas.pos")) || (await puedeVer(session.rol, "ventas.boletas")))
+    ) {
+      return { error: "No autorizado." };
+    }
     const ventaId = String(formData.get("ventaId") ?? "");
     const email = String(formData.get("email") ?? "").trim().toLowerCase();
 
@@ -209,17 +236,27 @@ export async function enviarBoletaEmail(
     if (!esRolGlobal(session.rol) && venta.localId !== session.localId) {
       return { error: "No autorizado." };
     }
+    if (venta.estado === "ANULADA") return { error: "Esta boleta está anulada: no se puede enviar." };
+
+    // El correo sale con la marca de Fenix hacia cualquier dirección: sin tope, la acción
+    // serviría para mandar correos en masa desde nuestra cuenta.
+    const claveLimite = `boleta-email:${session.sub}`;
+    if (await excedeLimite(claveLimite, 30, 60)) {
+      return { error: "Enviaste muchas boletas en la última hora. Intenta más tarde." };
+    }
 
     const clp = new Intl.NumberFormat("es-CL", {
       style: "currency",
       currency: "CLP",
       maximumFractionDigits: 0,
     });
-    const folio = `${venta.local.codigo}-${String(venta.correlativo).padStart(6, "0")}`;
+    const escapar = (t: string) =>
+      t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const folio = escapar(`${venta.local.codigo}-${String(venta.correlativo).padStart(6, "0")}`);
     const filas = venta.detalle
       .map(
         (d) => `<tr>
-          <td style="padding:6px 0;border-top:1px solid #eee;">${d.producto.nombre}<br>
+          <td style="padding:6px 0;border-top:1px solid #eee;">${escapar(d.producto.nombre)}<br>
             <span style="color:#888;font-size:12px;">${clp.format(d.precioUnitario)} c/u</span></td>
           <td style="padding:6px 0;border-top:1px solid #eee;text-align:center;">${d.cantidad}</td>
           <td style="padding:6px 0;border-top:1px solid #eee;text-align:right;"><b>${clp.format(d.subtotal)}</b></td>
@@ -227,8 +264,6 @@ export async function enviarBoletaEmail(
       )
       .join("");
 
-    const escapar = (t: string) =>
-      t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const emisor = lineasEmisor(venta.local.razonSocial);
     const emisorHtml = emisor
       ? `<p style="margin:4px 0;font-size:12px;color:#555;"><b>${escapar(emisor[0])}</b><br>${emisor.slice(1).map(escapar).join("<br>")}</p>`
@@ -239,13 +274,13 @@ export async function enviarBoletaEmail(
         <div style="text-align:center;padding:16px 0;">
           <h2 style="margin:0;">PINTURAS FENIX</h2>
           ${emisorHtml}
-          <p style="margin:4px 0;color:#555;">${venta.local.nombre}<br>
-          <span style="font-size:12px;">${venta.local.direccion}, ${venta.local.comuna}</span></p>
+          <p style="margin:4px 0;color:#555;">${escapar(venta.local.nombre)}<br>
+          <span style="font-size:12px;">${escapar(`${venta.local.direccion}, ${venta.local.comuna}`)}</span></p>
         </div>
         <div style="text-align:center;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;padding:12px 0;margin-bottom:12px;">
           <p style="margin:0;font-size:12px;color:#888;text-transform:uppercase;">Boleta de venta</p>
           <p style="margin:4px 0;font-size:26px;font-weight:bold;font-family:monospace;">${folio}</p>
-          <p style="margin:0;font-size:12px;color:#888;">${new Intl.DateTimeFormat("es-CL", { dateStyle: "long", timeStyle: "short", timeZone: "America/Santiago" }).format(venta.creadoEn)}<br>Atendido por ${venta.usuario.nombre}</p>
+          <p style="margin:0;font-size:12px;color:#888;">${new Intl.DateTimeFormat("es-CL", { dateStyle: "long", timeStyle: "short", timeZone: "America/Santiago" }).format(venta.creadoEn)}<br>Atendido por ${escapar(venta.usuario.nombre)}</p>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:14px;">
           <tr style="color:#888;font-size:12px;text-transform:uppercase;">
@@ -266,7 +301,7 @@ export async function enviarBoletaEmail(
             <span style="font-size:18px;font-weight:bold;">TOTAL &nbsp;</span>
             <span style="font-size:18px;font-weight:bold;float:right;">${clp.format(venta.total)}</span>
           </p>
-          <p style="margin:4px 0;color:#555;">Medio de pago: ${venta.medioPago.toLowerCase()}</p>
+          <p style="margin:4px 0;color:#555;">Medio de pago: ${MEDIO_LABEL[venta.medioPago] ?? venta.medioPago}</p>
         </div>
         <p style="text-align:center;color:#aaa;font-size:12px;margin-top:24px;">
           ¡Gracias por tu compra! · Instagram @pinturas.fenix
@@ -281,6 +316,7 @@ export async function enviarBoletaEmail(
     // El motivo real ya viene traducido desde lib/email.ts (credenciales, host, etc.).
     if (!envio.ok) return { error: envio.error };
 
+    await registrarIntento(claveLimite);
     // Registro para estadísticas de envío
     await prisma.emailBoleta.create({ data: { ventaId: venta.id, email } });
 
@@ -348,8 +384,43 @@ interface LineaVenta {
   cantidad: number;
 }
 
+const MEDIO_LABEL: Record<string, string> = {
+  EFECTIVO: "Efectivo",
+  DEBITO: "Débito",
+  CREDITO: "Crédito",
+  TRANSFERENCIA: "Transferencia",
+};
+
 const MEDIOS = ["EFECTIVO", "DEBITO", "CREDITO", "TRANSFERENCIA"] as const;
 type Medio = (typeof MEDIOS)[number];
+
+/** Tope por línea: un error de tipeo (10000 en vez de 10) no debe pasar como venta. */
+const MAX_CANTIDAD = 9999;
+
+/**
+ * Lee el carro que manda el navegador. Cada línea debe ser un producto con una cantidad
+ * entera positiva; las repetidas se suman (un mismo producto en dos líneas haría que la
+ * validación de stock mirara cada una por separado). `null` = carro malformado.
+ */
+function leerLineas(json: string): LineaVenta[] | null {
+  let crudo: unknown;
+  try {
+    crudo = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(crudo) || crudo.length > 200) return null;
+  const suma = new Map<string, number>();
+  for (const l of crudo) {
+    const productoId = (l as { productoId?: unknown })?.productoId;
+    const cantidad = (l as { cantidad?: unknown })?.cantidad;
+    if (typeof productoId !== "string" || !productoId) return null;
+    if (typeof cantidad !== "number" || !Number.isInteger(cantidad) || cantidad < 1) return null;
+    suma.set(productoId, (suma.get(productoId) ?? 0) + cantidad);
+  }
+  const lineas = [...suma].map(([productoId, cantidad]) => ({ productoId, cantidad }));
+  return lineas.every((l) => l.cantidad <= MAX_CANTIDAD) ? lineas : null;
+}
 
 export async function registrarVenta(
   _prev: ActionState,
@@ -363,17 +434,11 @@ export async function registrarVenta(
     // Marca comercial: no entra en ningún cálculo, así que no hay nada que validar
     // más allá de su presencia. El total lo sigue definiendo la lista de precios.
     const premium = formData.get("premium") === "on";
-    let lineas: LineaVenta[];
-    try {
-      lineas = JSON.parse(String(formData.get("lineas") ?? "[]"));
-    } catch {
-      return { error: "Carro inválido." };
-    }
+    const lineas = leerLineas(String(formData.get("lineas") ?? "[]"));
+    if (!lineas) return { error: "Carro inválido: revisa las cantidades." };
 
     if (!MEDIOS.includes(medioPago)) return { error: "Selecciona el medio de pago." };
-    if (!Array.isArray(lineas) || lineas.length === 0) {
-      return { error: "El carro está vacío." };
-    }
+    if (lineas.length === 0) return { error: "El carro está vacío." };
 
     const caja = await prisma.cajaSesion.findUnique({ where: { id: cajaId } });
     if (!caja || caja.estado !== "ABIERTA" || caja.usuarioId !== session.sub) {
@@ -392,12 +457,6 @@ export async function registrarVenta(
     if (productos.length !== ids.length) return { error: "Hay productos inválidos en el carro." };
 
     const porId = new Map(productos.map((p) => [p.id, p]));
-    // Se normaliza acá y se reemplaza la lista: si no, el descuento de stock y el detalle
-    // usarían la cantidad cruda del cliente y el total no cuadraría con sus líneas.
-    for (const l of lineas) {
-      l.cantidad = Math.trunc(l.cantidad);
-      if (l.cantidad <= 0) return { error: "Cantidades inválidas." };
-    }
     const subtotal = lineas.reduce(
       (n, l) => n + porId.get(l.productoId)!.precioVenta * l.cantidad,
       0,
@@ -450,21 +509,27 @@ export async function registrarVenta(
 
     const total = subtotal - descuento;
 
-    const resultado = await prisma.$transaction(async (tx) => {
-      // Verificar y descontar stock
+    const resultado = await conReintentoDeFolio(() => prisma.$transaction(async (tx) => {
+      // La caja se bloquea hasta el final de la venta: un cierre simultáneo espera, y su
+      // arqueo ya incluye esta boleta. Si el cierre ganó, la venta no entra en caja cerrada.
+      if (!(await cajaAbiertaBloqueada(tx, caja.id))) throw new Error("CAJA_CERRADA");
+
+      // Descontar stock solo si alcanza, en una sola sentencia: leer y después restar deja
+      // pasar dos ventas simultáneas del último tarro y el stock queda en negativo.
       for (const l of lineas) {
-        const stock = await tx.stockLocal.findUnique({
-          where: { productoId_localId: { productoId: l.productoId, localId } },
+        const { count } = await tx.stockLocal.updateMany({
+          where: { productoId: l.productoId, localId, cantidad: { gte: l.cantidad } },
+          data: { cantidad: { decrement: l.cantidad } },
         });
-        if (!stock || stock.cantidad < l.cantidad) {
+        if (count !== 1) {
+          const stock = await tx.stockLocal.findUnique({
+            where: { productoId_localId: { productoId: l.productoId, localId } },
+            select: { cantidad: true },
+          });
           throw new Error(
             `STOCK:${porId.get(l.productoId)!.nombre} (disponible: ${stock?.cantidad ?? 0})`,
           );
         }
-        await tx.stockLocal.update({
-          where: { productoId_localId: { productoId: l.productoId, localId } },
-          data: { cantidad: { decrement: l.cantidad } },
-        });
       }
 
       // Correlativo por local
@@ -523,7 +588,7 @@ export async function registrarVenta(
         folio: `${local?.codigo ?? ""}-${String(correlativo).padStart(6, "0")}`,
         ventaId: venta.id,
       };
-    });
+    }));
 
     revalidatePath("/dashboard/pos");
     revalidatePath("/dashboard/inventario");
@@ -538,6 +603,127 @@ export async function registrarVenta(
     if (msg.startsWith("STOCK:")) {
       return { error: `Stock insuficiente: ${msg.slice(6)}` };
     }
+    if (msg === "CAJA_CERRADA") {
+      return { error: "Tu caja se cerró mientras cobrabas: abre caja de nuevo para vender." };
+    }
     return { error: "Error al registrar la venta." };
+  }
+}
+
+// ─────────────── Anulación ───────────────
+
+/** Día calendario en Chile (YYYY-MM-DD): "el mismo día" es el de la tienda, no el del servidor. */
+function diaChile(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(d);
+}
+
+/**
+ * Anula una boleta del día.
+ *
+ * Devuelve el stock con movimientos de entrada espejo (el kardex explica por qué volvió),
+ * o —si la boleta cobró retiros de una cuenta abierta— reabre esos retiros, porque esa
+ * boleta nunca movió stock. La venta queda ANULADA y deja de contar en reportes y arqueos,
+ * que solo suman COMPLETADA.
+ *
+ * Solo el mismo día: pasado el día, la boleta ya está en cierres y reportes consolidados,
+ * y corregirla es una devolución con su propio documento, no borrar la historia.
+ */
+export async function anularVenta(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  try {
+    let session;
+    try {
+      session = await exigirEscritura("ventas.anular");
+    } catch {
+      return { error: "No tienes permiso para anular boletas." };
+    }
+    const ventaId = String(formData.get("ventaId") ?? "");
+    const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 200);
+    if (motivo.length < 5) {
+      return { error: "Escribe el motivo de la anulación (mínimo 5 caracteres)." };
+    }
+
+    const venta = await prisma.venta.findUnique({
+      where: { id: ventaId },
+      select: {
+        id: true,
+        estado: true,
+        localId: true,
+        creadoEn: true,
+        correlativo: true,
+        medioPago: true,
+        cajaSesionId: true,
+        local: { select: { codigo: true } },
+        detalle: { select: { productoId: true, cantidad: true } },
+        retirosCuenta: { select: { id: true } },
+      },
+    });
+    if (!venta) return { error: "Boleta no encontrada." };
+    if (!esRolGlobal(session.rol) && venta.localId !== session.localId) {
+      return { error: "No puedes anular una boleta de otro local." };
+    }
+    if (venta.estado === "ANULADA") return { error: "Esta boleta ya está anulada." };
+    if (diaChile(venta.creadoEn) !== diaChile(new Date())) {
+      return { error: "Solo se pueden anular boletas del día. Para una venta anterior, registra una devolución." };
+    }
+
+    const folio = `${venta.local.codigo}-${String(venta.correlativo).padStart(6, "0")}`;
+
+    const cajaAbierta = await prisma.$transaction(async (tx) => {
+      // Con la caja tomada, la anulación no se cruza con su cierre: o el arqueo ya la
+      // descuenta, o se firmó antes y la anulación queda fuera de él.
+      const abierta = venta.cajaSesionId ? await cajaAbiertaBloqueada(tx, venta.cajaSesionId) : false;
+
+      const anulada = await tx.venta.updateMany({
+        where: { id: venta.id, estado: "COMPLETADA" },
+        data: { estado: "ANULADA", anuladaEn: new Date(), anuladaPorId: session.sub, motivoAnulacion: motivo },
+      });
+      if (anulada.count !== 1) throw new Error("YA_ANULADA");
+
+      if (venta.retirosCuenta.length > 0) {
+        // Cobro de cuenta abierta: la mercadería sigue donde el cliente y la deuda vuelve
+        // a la cuenta. Devolver stock acá lo inflaría: salió con cada retiro.
+        await tx.retiroCuenta.updateMany({
+          where: { ventaId: venta.id },
+          data: { estado: "ABIERTO", ventaId: null, cobradoEn: null },
+        });
+      } else {
+        for (const l of venta.detalle) {
+          await tx.stockLocal.upsert({
+            where: { productoId_localId: { productoId: l.productoId, localId: venta.localId } },
+            update: { cantidad: { increment: l.cantidad } },
+            create: { productoId: l.productoId, localId: venta.localId, cantidad: l.cantidad },
+          });
+          await tx.movimientoInventario.create({
+            data: {
+              tipo: "ENTRADA",
+              productoId: l.productoId,
+              localId: venta.localId,
+              cantidad: l.cantidad,
+              usuarioId: session.sub,
+              ventaId: venta.id,
+              nota: `Anulación boleta ${folio} · ${motivo}`,
+            },
+          });
+        }
+      }
+      return abierta;
+    });
+
+    revalidatePath("/dashboard/pos");
+    revalidatePath("/dashboard/pos/boletas");
+    revalidatePath(`/dashboard/pos/boletas/${venta.id}`);
+    revalidatePath("/dashboard/inventario");
+
+    const aviso =
+      venta.medioPago === "EFECTIVO" && !cajaAbierta
+        ? " La caja de esta venta ya estaba cerrada: si devuelves el efectivo, regístralo como gasto en una caja abierta."
+        : "";
+    return { ok: `Boleta ${folio} anulada.${aviso}` };
+  } catch (e) {
+    if (e instanceof Error && e.message === "YA_ANULADA") return { error: "Esta boleta ya está anulada." };
+    return { error: "No se pudo anular la boleta. Nada se modificó." };
   }
 }

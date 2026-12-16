@@ -15,6 +15,8 @@ export interface Product {
   tipo?: string;
   /** Unidad de medida de venta: "GLN", "BOTELLA", "SPRAY"… */
   unidad?: string;
+  /** Línea de la tienda. Sin línea, no aparece en "¿Qué vas a pintar?". */
+  linea?: "AUTOMOTRIZ" | "DECORATIVA";
   precioVenta: number;
   precioAnterior?: number;
   imagen?: string;

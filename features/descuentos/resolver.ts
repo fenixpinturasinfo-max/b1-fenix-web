@@ -78,7 +78,7 @@ export async function resolverDescuento(opts: {
   //    monto **pedido**, que es el que se firmó: si entremedio se sacó un producto del
   //    carro, el vale sigue siendo válido y el recorte de arriba impide un total negativo.
   if (vale) {
-    const firmado = await verificarVale(vale, pedido);
+    const firmado = await verificarVale(vale, pedido, operador.id);
     if (firmado) {
       return { ok: true, valor: { descuento, autorizadorId: firmado.autorizadorId } };
     }

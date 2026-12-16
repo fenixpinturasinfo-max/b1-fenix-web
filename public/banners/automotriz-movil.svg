@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1100" preserveAspectRatio="xMidYMin slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d6fd1"/><stop offset=".45" stop-color="#0b3b66"/><stop offset="1" stop-color="#0a1628"/>
+    </linearGradient>
+    <linearGradient id="paint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e11d2a"/><stop offset=".5" stop-color="#f97316"/><stop offset="1" stop-color="#facc15"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="1100" fill="url(#bg)"/>
+  <g opacity=".2" stroke="#fff" fill="none" stroke-width="2">
+    <circle cx="560" cy="180" r="300"/><circle cx="560" cy="180" r="210"/><circle cx="560" cy="180" r="120"/>
+  </g>
+  <g transform="translate(0 -260)"><path d="M0 400 C180 260 360 220 560 230 C660 236 740 260 800 290 L800 330 C740 300 660 280 560 276 C360 270 180 320 0 450 Z" fill="url(#paint)"/>
+  <path d="M60 380 C220 280 380 250 560 254" stroke="#fff" stroke-opacity=".45" stroke-width="10" fill="none" stroke-linecap="round"/></g>
+  <g fill="url(#paint)" transform="translate(-60 -30) scale(1)">
+    <path d="M620 40 c20 34 32 54 32 74 a32 32 0 0 1-64 0 c0-20 12-40 32-74z"/>
+    <path d="M720 120 c12 21 20 33 20 45 a20 20 0 0 1-40 0 c0-12 8-24 20-45z" opacity=".8"/>
+  </g>
+</svg>

@@ -22,6 +22,7 @@ export interface ProductoStock {
   categoriaId: string;
   tipo: string | null;
   unidad: string | null;
+  linea: "AUTOMOTRIZ" | "DECORATIVA" | null;
   codigoBarra: string | null;
   precioCosto: number;
   precioVenta: number;
@@ -237,6 +238,14 @@ function EditProductoModal({
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">Tipo</label>
             <input name="tipo" defaultValue={p.tipo ?? ""} placeholder="Perlas, Primers…" className={input} />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700">Línea en la tienda</label>
+            <select name="linea" defaultValue={p.linea ?? ""} className={input}>
+              <option value="AUTOMOTRIZ">Pintura Automotriz</option>
+              <option value="DECORATIVA">Pintura Decorativa</option>
+              <option value="">Sin línea</option>
+            </select>
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">Unidad de medida</label>

@@ -14,6 +14,9 @@
  * Dentro de su ventana de 5 minutos sí podría reusarse en otra venta del mismo monto —
  * evitarlo exigiría una tabla de vales gastados, y no parece que valga la pena: la
  * ventana es corta y toda venta con descuento registra quién lo autorizó.
+ *
+ * También queda atado al cajero que lo pidió (`operadorId`): un vale copiado de la
+ * pantalla de otra caja no le sirve a nadie más.
  */
 import { SignJWT, jwtVerify } from "jose";
 
@@ -34,6 +37,8 @@ export interface ValeDescuento {
   autorizadorNombre: string;
   /** Monto exacto autorizado, en pesos. */
   monto: number;
+  /** Usuario que cobra con este vale. Solo él puede usarlo. */
+  operadorId: string;
 }
 
 function secreto(): Uint8Array {
@@ -58,17 +63,21 @@ export async function firmarVale(vale: ValeDescuento): Promise<string> {
 export async function verificarVale(
   token: string,
   montoEsperado: number,
+  operadorId: string,
 ): Promise<ValeDescuento | null> {
   try {
     const { payload } = await jwtVerify<ValeDescuento>(token, secreto(), {
       audience: AUDIENCIA_VALE,
+      algorithms: ["HS256"],
     });
     if (payload.monto !== montoEsperado) return null;
     if (!payload.autorizadorId) return null;
+    if (!payload.operadorId || payload.operadorId !== operadorId) return null;
     return {
       autorizadorId: payload.autorizadorId,
       autorizadorNombre: payload.autorizadorNombre,
       monto: payload.monto,
+      operadorId: payload.operadorId,
     };
   } catch {
     return null;

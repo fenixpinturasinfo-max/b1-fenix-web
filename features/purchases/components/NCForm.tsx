@@ -1,5 +1,6 @@
 "use client";
 
+import { useEnvioUnico } from "@/lib/useEnvioUnico";
 import { useActionState, useState } from "react";
 import { crearNotaCredito, type ActionState } from "../actions";
 
@@ -11,6 +12,7 @@ export interface LineaNC {
 
 export function NCForm({ facturaId, lineas }: { facturaId: string; lineas: LineaNC[] }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(crearNotaCredito, {});
+  const unico = useEnvioUnico(pending);
   const [cant, setCant] = useState<Record<string, number>>({});
 
   const efectivas = lineas
@@ -18,7 +20,7 @@ export function NCForm({ facturaId, lineas }: { facturaId: string; lineas: Linea
     .filter((l) => l.cantidad > 0);
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={unico} className="space-y-4">
       <input type="hidden" name="facturaId" value={facturaId} />
       <input type="hidden" name="lineas" value={JSON.stringify(efectivas)} />
 

@@ -45,6 +45,7 @@ export default async function InventarioPage({
     marca: p.marca,
     categoriaId: p.categoriaId,
     tipo: p.tipo,
+    linea: p.linea,
     unidad: p.unidad,
     codigoBarra: p.codigoBarra,
     precioCosto: p.precioCosto,

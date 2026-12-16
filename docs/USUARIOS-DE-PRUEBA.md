@@ -17,7 +17,8 @@ RESET=1 npm run db:usuarios
 
 ## Cuentas
 
-Clave para todas: **`Fenix2026!`**
+Clave para todas: la de `SEED_PASSWORD` en tu `.env`. Si no la defines, el script genera una
+al azar y la imprime en consola. No se escribe acá: este archivo está en el repositorio.
 
 | Correo | Rol | Local | Qué probar |
 |---|---|---|---|

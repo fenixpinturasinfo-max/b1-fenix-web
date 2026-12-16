@@ -225,6 +225,18 @@ export const SECCIONES: Seccion[] = [
     enMenu: false,
   },
   {
+    // Derecho sobre el detalle de la boleta, no un lugar al que ir. Anular devuelve el
+    // stock y saca la venta de la caja: si cualquier cajero pudiera, un faltante de caja
+    // se taparía anulando una venta en efectivo ya cobrada.
+    id: "ventas.anular",
+    modulo: "ventas",
+    label: "Anular boletas",
+    href: "/dashboard/pos/boletas",
+    permiteLectura: false,
+    descripcion: "Anular boletas del mismo día: devuelve el stock y la saca de la caja y los reportes",
+    enMenu: false,
+  },
+  {
     id: "ventas.partidas",
     modulo: "ventas",
     label: "Lista de partidas",
@@ -278,6 +290,14 @@ export const SECCIONES: Seccion[] = [
     href: "/dashboard/configuracion/general",
     permiteLectura: true,
     descripcion: "Opciones de todo el sistema: publicar u ocultar el catálogo en la web",
+  },
+  {
+    id: "config.banners",
+    modulo: "configuracion",
+    label: "Banners de la tienda",
+    href: "/dashboard/configuracion/banners",
+    permiteLectura: true,
+    descripcion: "Carrusel principal de la tienda web: crear, programar, activar y dar de baja promociones",
   },
   {
     id: "config.usuarios",
@@ -446,6 +466,7 @@ export const MATRIZ_DEFECTO: Record<string, Record<string, Nivel>> = {
     "ventas.pedidos": "TOTAL",
     "ventas.pos": "TOTAL",
     "ventas.boletas": "TOTAL",
+    "ventas.anular": "TOTAL",
     "ventas.facturas": "TOTAL",
     "ventas.partidas": "TOTAL",
     // Solo el gerente nace con esta llave: es quien autoriza al cajero en el mesón
@@ -469,6 +490,7 @@ export const MATRIZ_DEFECTO: Record<string, Record<string, Nivel>> = {
     "ventas.pedidos": "TOTAL",
     "ventas.pos": "TOTAL",
     "ventas.boletas": "TOTAL",
+    "ventas.anular": "TOTAL",
     // Factura a crédito: la emite el encargado, no el vendedor de mostrador
     "ventas.facturas": "TOTAL",
     "ventas.partidas": "TOTAL",

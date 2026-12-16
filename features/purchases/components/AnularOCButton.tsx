@@ -47,9 +47,9 @@ export function AnularOCButton({
             {pendientes.length > 0 ? (
               <>
                 <p className="mt-1 text-sm text-slate-500">
-                  Quedan {pendientes.length} línea{pendientes.length === 1 ? "" : "s"} sin recibir
-                  por completo. Al anular se cancela ese saldo pendiente — lo que ya ingresó a
-                  stock no se toca — y no vas a poder recepcionar más contra esta OC.
+                  No ha llegado nada de esta OC. Al anularla se cancela el pedido completo y no vas a
+                  poder recepcionar contra ella. (Si el proveedor ya despachó una parte, no anules:
+                  recepciónala y registra la factura con «Facturar lo recibido».)
                 </p>
                 <ul className="mt-3 max-h-40 space-y-1.5 overflow-auto rounded-xl border border-slate-200 p-3 text-sm">
                   {pendientes.map((l) => (

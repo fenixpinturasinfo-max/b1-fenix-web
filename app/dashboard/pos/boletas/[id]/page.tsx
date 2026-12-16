@@ -1,4 +1,5 @@
-import { esRolGlobal } from "@/lib/auth/permissions";
+import Link from "next/link";
+import { esRolGlobal, puedeEscribir } from "@/lib/auth/permissions";
 import { notFound } from "next/navigation";
 import { requireSeccion } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
@@ -7,6 +8,7 @@ import { lineasEmisor } from "@/lib/emisor";
 import { PrintButton } from "@/features/pos/components/PrintButton";
 import { AutoPrint } from "@/features/pos/components/AutoPrint";
 import { EmailBoletaForm } from "@/features/pos/components/EmailBoletaForm";
+import { AnularBoletaForm } from "@/features/pos/components/AnularBoletaForm";
 
 const fmt = new Intl.DateTimeFormat("es-CL", {
   dateStyle: "long",
@@ -38,6 +40,8 @@ export default async function BoletaPage({
       local: { include: { razonSocial: true } },
       usuario: true,
       descuentoAutorizadoPor: { select: { nombre: true } },
+      anuladaPor: { select: { nombre: true } },
+      _count: { select: { retirosCuenta: true } },
       detalle: { include: { producto: true } },
     },
   });
@@ -50,18 +54,42 @@ export default async function BoletaPage({
   // Datos legales de la empresa dueña de la tienda (si ya se le asignó razón social)
   const emisor = lineasEmisor(venta.local.razonSocial);
 
+  // Anular: con el permiso, solo boletas completadas del día (la acción vuelve a validarlo)
+  const diaChile = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(d);
+  const anulada = venta.estado === "ANULADA";
+  const puedeAnular =
+    !anulada &&
+    diaChile(venta.creadoEn) === diaChile(new Date()) &&
+    (await puedeEscribir(session.rol, "ventas.anular"));
+
   return (
     <div className="mx-auto max-w-md space-y-5">
       {print === "1" && <AutoPrint />}
       <div className="flex items-center justify-between print:hidden">
-        <a href="/dashboard/pos/boletas" className="text-sm font-semibold text-slate-500 hover:text-electric-600">
+        <Link href="/dashboard/pos/boletas" className="text-sm font-semibold text-slate-500 hover:text-electric-600">
           ← Volver a boletas
-        </a>
+        </Link>
         <PrintButton />
       </div>
-      <div className="print:hidden">
-        <EmailBoletaForm ventaId={venta.id} />
-      </div>
+      {anulada ? (
+        <div role="status" className="rounded-xl border border-fenix-600/30 bg-fenix-600/5 px-4 py-3 text-sm print:hidden">
+          <p className="font-bold text-fenix-600">Boleta anulada</p>
+          {venta.anuladaEn && (
+            <p className="mt-0.5 text-slate-600">
+              {fmt.format(venta.anuladaEn)}
+              {venta.anuladaPor ? ` · por ${venta.anuladaPor.nombre}` : ""}
+            </p>
+          )}
+          {venta.motivoAnulacion && <p className="mt-0.5 text-slate-600">Motivo: {venta.motivoAnulacion}</p>}
+        </div>
+      ) : (
+        <div className="space-y-3 print:hidden">
+          <EmailBoletaForm ventaId={venta.id} />
+          {puedeAnular && (
+            <AnularBoletaForm ventaId={venta.id} folio={folio} cuentaAbierta={venta._count.retirosCuenta > 0} />
+          )}
+        </div>
+      )}
 
       {/* Boleta / ticket */}
       <div className="rounded-2xl border border-slate-200 bg-white p-8 print:rounded-none print:border-0 print:p-0">

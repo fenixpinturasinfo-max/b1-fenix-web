@@ -1,7 +1,9 @@
 import { Header } from "@/features/landing/components/Header";
 import { Hero } from "@/features/landing/components/Hero";
 import { TrustStrip } from "@/features/landing/components/TrustStrip";
-import { Categories } from "@/features/landing/components/Categories";
+import { QuePintar } from "@/features/landing/components/QuePintar";
+import { BannerRotator } from "@/features/landing/components/BannerRotator";
+import { getBannersPublicos, type BannerPublico } from "@/features/banners/queries";
 import { FeaturedProducts } from "@/features/landing/components/FeaturedProducts";
 import { Brands } from "@/features/landing/components/Brands";
 import { Advisory } from "@/features/landing/components/Advisory";
@@ -17,7 +19,7 @@ import { toLocalPublico, type LocalPublico } from "@/features/stores/lib";
 import { locations } from "@/features/stores/data/locations";
 import { getProductosPublicos } from "@/features/catalog/data/getProductosPublicos";
 import { CatalogoEnPausa } from "@/features/landing/components/CatalogoEnPausa";
-import { catalogoWebPublicado } from "@/lib/configuracion";
+import { catalogoWebPublicado, ofertasHabilitadas } from "@/lib/configuracion";
 import { SiteRoot } from "@/components/ui/SiteRoot";
 
 // Refresca los datos de locales cada 5 minutos
@@ -44,13 +46,23 @@ async function getLocales(): Promise<LocalPublico[]> {
   }));
 }
 
+/** Banners en vivo (Configuración › Banners). Si la BD falla, la portada vuelve al Hero fijo. */
+async function getBanners(catalogoVisible: boolean): Promise<BannerPublico[]> {
+  try {
+    return await getBannersPublicos({ catalogoVisible, ofertas: await ofertasHabilitadas() });
+  } catch {
+    return [];
+  }
+}
+
 export default async function Home() {
   // Catálogo oculto (Configuración › General): no se consultan ni se envían productos al
   // navegador, así los precios en revisión tampoco viajan en el código de la página.
   const catalogoVisible = await catalogoWebPublicado();
-  const [locales, productos] = await Promise.all([
+  const [locales, productos, banners] = await Promise.all([
     getLocales(),
     catalogoVisible ? getProductosPublicos() : Promise.resolve([]),
+    getBanners(catalogoVisible),
   ]);
   const comunasDot = locales.map((l) => l.comuna).join(" · ");
   const comunasY =
@@ -65,10 +77,15 @@ export default async function Home() {
     <SiteRoot>
       <Header comunas={comunasY} products={productos} catalogoVisible={catalogoVisible} />
       <main className="flex-1">
-        <Hero comunas={comunasDot} catalogoVisible={catalogoVisible} />
+        {/* Sin banners en vivo, la portada de siempre: nunca queda vacía */}
+        {banners.length > 0 ? (
+          <BannerRotator banners={banners} />
+        ) : (
+          <Hero comunas={comunasDot} catalogoVisible={catalogoVisible} />
+        )}
         <TrustStrip nLocales={locales.length} comunas={comunasY} />
+        {catalogoVisible && <QuePintar products={productos} />}
         {catalogoVisible ? <FeaturedProducts products={productos} /> : <CatalogoEnPausa />}
-        {catalogoVisible && <Categories />}
         {catalogoVisible && <Advisory products={productos} />}
         <Gallery />
         <Testimonials />

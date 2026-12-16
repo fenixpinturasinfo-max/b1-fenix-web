@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import type { Product } from "@/features/catalog/types";
 
 const todosLosLinks = [
-  { href: "#categorias", label: "Categorías" },
+  { href: "#lineas", label: "Líneas" },
   { href: "#ofertas", label: "Ofertas" },
   { href: "#asistente", label: "Asistente" },
   { href: "#marcas", label: "Marcas" },
@@ -30,7 +30,7 @@ export function Header({
   const links = catalogoVisible
     ? todosLosLinks
     : todosLosLinks
-        .filter((l) => l.href !== "#asistente" && l.href !== "#categorias")
+        .filter((l) => l.href !== "#asistente" && l.href !== "#lineas")
         .map((l) => (l.href === "#ofertas" ? { ...l, label: "Catálogo" } : l));
 
   return (

@@ -25,7 +25,13 @@ export async function GET(req: Request) {
   ]);
   const precioDe = new Map(precios.map((p) => [p.productoId, p.precio]));
 
-  const esc = (v: string | null) => `"${(v ?? "").replaceAll('"', '""')}"`;
+  // Un texto que empieza con = + - @ Excel lo ejecuta como fórmula aunque venga entre
+  // comillas: un nombre de producto así podría correr código al abrir el CSV. Se antepone
+  // un apóstrofo, que Excel muestra como texto plano.
+  const esc = (v: string | null) => {
+    const t = (v ?? "").replace(/^([=+\-@\t\r])/, "'$1");
+    return `"${t.replaceAll('"', '""')}"`;
+  };
   const filas = [
     "SKU;Producto;Marca;CPP referencia;Precio compra (neto)",
     ...productos.map((p) =>

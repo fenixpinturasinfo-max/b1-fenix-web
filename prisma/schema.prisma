@@ -119,6 +119,10 @@ model Usuario {
   movimientos  MovimientoInventario[]
   cajaSesiones CajaSesion[]
   movimientosCaja      MovimientoCaja[]
+  ventasAnuladas      Venta[]  @relation("VentasAnuladas")
+  facturasCompraPagadas FacturaCompra[] @relation("FacturasCompraPagadas")
+  bannersCreados      Banner[] @relation("BannersCreados")
+  bannersActualizados Banner[] @relation("BannersActualizados")
   solicitudesCreadas   SolicitudReposicion[] @relation("SolicitudesCreadas")
   solicitudesResueltas SolicitudReposicion[] @relation("SolicitudesResueltas")
   ordenesCompraCreadas OrdenCompra[]
@@ -197,6 +201,9 @@ model Producto {
   categoria      Categoria @relation(fields: [categoriaId], references: [id])
   // Clasificación fina dentro de la categoría (ej: "Perlas", "Metalicos", "Primers")
   tipo           String?
+  /// Línea de la tienda web: separa "¿Qué vas a pintar?" en Automotriz y Decorativa.
+  /// Null = sin línea: se vende igual, pero no aparece en esa sección.
+  linea          LineaProducto?
   // Unidad de medida de venta (ej: "GLN", "BOTELLA", "SPRAY", "UNID")
   unidad         String?
   // Lista de precios UNIFICADA: un precio para todos los locales
@@ -217,6 +224,7 @@ model Producto {
   entradaLineas EntradaCompraLinea[]
   facturaLineas FacturaCompraLinea[]
   ncLineas      NotaCreditoLinea[]
+  banners       Banner[]
   preciosCompra PrecioCompraProveedor[]
   pedidoLineas  PedidoClienteLinea[]
   facturaVentaLineas FacturaVentaLinea[]
@@ -436,6 +444,13 @@ model Venta {
   /// cuántas ventas Premium hace cada vendedor y cada local.
   premium     Boolean     @default(false)
   creadoEn    DateTime    @default(now())
+
+  /// Anulación (solo el mismo día, con el permiso ventas.anular). Devuelve el stock —o
+  /// reabre los retiros de cuenta que cobró— y la venta sale de reportes y arqueos.
+  anuladaEn       DateTime?
+  anuladaPorId    String?
+  anuladaPor      Usuario? @relation("VentasAnuladas", fields: [anuladaPorId], references: [id])
+  motivoAnulacion String?
 
   detalle     DetalleVenta[]
   movimientos MovimientoInventario[]
@@ -825,6 +840,9 @@ model SolicitudDescuento {
   resueltaEn    DateTime?
   resueltaPorId String?
   resueltaPor   Usuario? @relation("SolicitudesDescuentoResueltas", fields: [resueltaPorId], references: [id])
+  /// Cuándo se entregó el vale de esta aprobación al POS. Una aprobación entrega un solo
+  /// vale: con esto lleno, la solicitud ya no emite otro.
+  valeEmitidoEn DateTime?
 
   @@index([solicitanteId, creadoEn])
   @@index([estado, creadoEn])
@@ -1007,10 +1025,17 @@ model FacturaCompra {
   creadoPorId   String
   creadoPor     Usuario      @relation(fields: [creadoPorId], references: [id])
   creadoEn      DateTime     @default(now())
+  /// Quién y cuándo la marcó pagada (se limpia si se deshace el pago)
+  pagadaEn      DateTime?
+  pagadaPorId   String?
+  pagadaPor     Usuario?     @relation("FacturasCompraPagadas", fields: [pagadaPorId], references: [id])
 
   lineas       FacturaCompraLinea[]
   notasCredito NotaCredito[]
 
+  // El folio del proveedor es único por proveedor: registrar dos veces la misma factura
+  // (en OC distintas) duplicaría la deuda.
+  @@unique([proveedorId, numero])
   @@index([estado, fechaVencimiento])
 }
 
@@ -1118,4 +1143,64 @@ model CajaSesion {
   @@index([usuarioId, estado])
   // El reporte consolidado de gerencia filtra solo por fecha
   @@index([abiertaEn])
+}
+
+// ─────────────────────────── Límite de intentos ───────────────────────────
+
+/// Un intento contado para frenar fuerza bruta y abuso (login, autorización de
+/// descuentos, compras web). `clave` es un hash SHA-256 de "tipo:valor" (correo, IP o
+/// usuario): no guarda correos ni IPs en claro. Se depura sola (ver lib/limite.ts).
+model IntentoAcceso {
+  id       String   @id @default(cuid())
+  clave    String
+  creadoEn DateTime @default(now())
+
+  @@index([clave, creadoEn])
+  @@index([creadoEn])
+}
+
+// ─────────────────────────── Tienda web: líneas y banners ───────────────────────────
+
+enum LineaProducto {
+  AUTOMOTRIZ
+  DECORATIVA
+}
+
+enum TipoBanner {
+  LINEA     // presenta una línea y lleva a su sección
+  PRODUCTO  // destaca un producto: nombre, foto y precio se leen en vivo
+  PROMOCION // campaña libre: texto, imagen y botón a mano
+}
+
+/// Banner del carrusel principal de la tienda. Lo administran los perfiles con
+/// `config.banners` (Administrador y Gerente de fábrica).
+model Banner {
+  id               String         @id @default(cuid())
+  tipo             TipoBanner
+  /// Texto corto sobre el título: "OFERTA", "NUEVO"…
+  etiqueta         String?
+  /// Obligatorio en LINEA y PROMOCION; en PRODUCTO, si falta, se usa el nombre del producto.
+  titulo           String?
+  bajada           String?
+  /// Link de Drive o ruta local. En PRODUCTO es opcional: sin ella, la foto del producto.
+  imagen           String?
+  imagenMovil      String?
+  linea            LineaProducto?
+  productoId       String?
+  producto         Producto?      @relation(fields: [productoId], references: [id], onDelete: SetNull)
+  /// Solo PROMOCION: texto y destino del botón (ruta interna o WhatsApp de Fenix).
+  ctaTexto         String?
+  ctaUrl           String?
+  orden            Int            @default(0)
+  activo           Boolean        @default(true)
+  desde            DateTime?
+  hasta            DateTime?
+  creadoEn         DateTime       @default(now())
+  creadoPorId      String
+  creadoPor        Usuario        @relation("BannersCreados", fields: [creadoPorId], references: [id])
+  actualizadoEn    DateTime       @updatedAt
+  actualizadoPorId String?
+  actualizadoPor   Usuario?       @relation("BannersActualizados", fields: [actualizadoPorId], references: [id])
+
+  @@index([activo, orden])
 }

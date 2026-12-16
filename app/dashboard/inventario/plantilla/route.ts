@@ -63,6 +63,7 @@ export async function GET() {
     "8. Imagen (URL): pega el link \"Compartir\" de la foto en la carpeta Inventario de Google Drive (clic derecho → Compartir → Copiar enlace). La carpeta debe estar compartida como \"Cualquier persona con el enlace\". También puedes subir la foto después desde la ficha del producto con el botón \"Subir foto\".",
     "9. Guarda el archivo en formato .xlsx (no lo conviertas a CSV) y súbelo en \"Importar productos\".",
     "10. Unidad de Medida (GLN, BOTELLA, SPRAY, UNID...) y Tipo (Perlas, Metalicos, Primers...): usa los valores de la hoja \"Listas\" para no crear variantes del mismo nombre.",
+    "11. Línea: Automotriz o Decorativa. Ordena la tienda web en \"¿Qué vas a pintar?\". Vacía conserva la del producto; un producto nuevo sin línea queda Automotriz.",
   ];
   lineas.forEach((l, i) => {
     const row = instrucciones.getRow(i + 1);
@@ -85,6 +86,7 @@ export async function GET() {
     ...(conOfertas ? [{ header: "Precio anterior (oferta)", key: "precioAnterior", width: 22 }] : []),
     { header: "Imagen (URL)", key: "imagen", width: 32 },
     { header: "Destacado (Sí/No)", key: "destacado", width: 18 },
+    { header: "Línea", key: "linea", width: 16 },
   ];
   const header = hoja.getRow(1);
   header.font = { bold: true, color: { argb: "FF0B3B66" } };
@@ -105,6 +107,7 @@ export async function GET() {
     precioAnterior: "",
     imagen: "",
     destacado: "No",
+    linea: "Automotriz",
   });
 
   // ── Hoja de listas ──
@@ -166,6 +169,16 @@ export async function GET() {
         showErrorMessage: false,
       };
     }
+    // Línea: estricta, dos valores fijos. Va al final, después de Destacado.
+    hoja.getCell(`${conOfertas ? "M" : "L"}${r}`).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: ['"Automotriz,Decorativa"'],
+      showErrorMessage: true,
+      errorStyle: "stop",
+      errorTitle: "Línea no válida",
+      error: "Elige Automotriz o Decorativa.",
+    };
     // Destacado: estricta. Su columna se corre una a la izquierda si no hay columna de oferta.
     hoja.getCell(`${conOfertas ? "L" : "K"}${r}`).dataValidation = {
       type: "list",

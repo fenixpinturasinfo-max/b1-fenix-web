@@ -30,7 +30,7 @@ export function Footer({ catalogoVisible = true }: { catalogoVisible?: boolean }
           <ul className="space-y-2 text-sm">
             {(catalogoVisible
               ? [
-                  ["#categorias", "Categorías"],
+                  ["#lineas", "Automotriz y Decorativa"],
                   ["#ofertas", "Ofertas"],
                   ["#marcas", "Marcas"],
                   ["#locales", "Locales"],

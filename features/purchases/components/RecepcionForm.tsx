@@ -1,5 +1,6 @@
 "use client";
 
+import { useEnvioUnico } from "@/lib/useEnvioUnico";
 import { useActionState, useState } from "react";
 import { recepcionarOC, type ActionState } from "../actions";
 
@@ -18,6 +19,7 @@ export function RecepcionForm({
   lineas: LineaPendiente[];
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(recepcionarOC, {});
+  const unico = useEnvioUnico(pending);
   const [cant, setCant] = useState<Record<string, number>>(
     () => Object.fromEntries(lineas.map((l) => [l.lineaId, l.pendiente])),
   );
@@ -27,7 +29,7 @@ export function RecepcionForm({
     .filter((r) => r.cantidad > 0);
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={unico} className="space-y-4">
       <input type="hidden" name="ocId" value={ocId} />
       <input type="hidden" name="recepciones" value={JSON.stringify(recepciones)} />
 

@@ -132,6 +132,16 @@ export function ProductForm({
                 </datalist>
               </div>
               <div>
+                <label htmlFor="p-linea" className="mb-1 block text-sm font-semibold text-slate-700">
+                  Línea en la tienda
+                </label>
+                <select id="p-linea" name="linea" defaultValue="AUTOMOTRIZ" className={input}>
+                  <option value="AUTOMOTRIZ">Pintura Automotriz</option>
+                  <option value="DECORATIVA">Pintura Decorativa</option>
+                  <option value="">Sin línea (no aparece en “¿Qué vas a pintar?”)</option>
+                </select>
+              </div>
+              <div>
                 <label htmlFor="p-unidad" className="mb-1 block text-sm font-semibold text-slate-700">
                   Unidad de medida
                 </label>

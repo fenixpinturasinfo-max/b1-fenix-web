@@ -27,7 +27,10 @@ const permisosCacheados = unstable_cache(
     });
     return Object.fromEntries(filas.map((f) => [f.seccion, f.nivel as Nivel]));
   },
-  ["permisos-perfil"],
+  // El catálogo de secciones va en la llave: al agregar una sección (y su migración con
+  // los permisos), la caché anterior queda obsoleta de inmediato en vez de esconder la
+  // sección nueva hasta 1 hora. La caché de datos de Vercel sobrevive a los despliegues.
+  ["permisos-perfil", SECCIONES.map((s) => s.id).join(",")],
   { tags: [TAG_PERMISOS], revalidate: 3600 },
 );
 

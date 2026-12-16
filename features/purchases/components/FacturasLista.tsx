@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { formatCLP } from "@/lib/format";
-import { marcarFacturaPagada } from "../actions";
+import { deshacerPagoFactura, marcarFacturaPagada } from "../actions";
 import { Paginacion } from "@/components/ui/Paginacion";
 import { BuscadorLista, ChipsFiltro, TablaScroll, theadSticky } from "@/components/ui/lista";
 import { CabeceraDoc, LineasDoc, ModalDoc } from "@/components/documento/ModalDoc";
@@ -30,6 +30,10 @@ export interface FacturaRow {
   vence: string | null;
   estado: "POR_PAGAR" | "VENCIDA" | "PAGADA" | "ANULADA";
   puedeMarcarPagada: boolean;
+  /** Pagada por error: vuelve a cuentas por pagar */
+  puedeDeshacerPago: boolean;
+  /** "dd-mm-aa · Nombre" de quien la marcó pagada */
+  pagada: string | null;
   lineas: FacturaLinea[];
 }
 
@@ -112,6 +116,23 @@ function FacturaModal({ r, onClose }: { r: FacturaRow; onClose: () => void }) {
                 className="h-11 rounded-xl bg-electric-600 px-5 text-sm font-bold text-white transition hover:opacity-90"
               >
                 ✓ Marcar pagada
+              </button>
+            </form>
+          )}
+          {r.pagada && <p className="self-center text-xs text-slate-500">Pagada {r.pagada}</p>}
+          {r.puedeDeshacerPago && (
+            <form
+              action={deshacerPagoFactura}
+              onSubmit={(e) => {
+                if (!window.confirm(`¿Volver ${r.folio} a "por pagar"?`)) e.preventDefault();
+              }}
+            >
+              <input type="hidden" name="id" value={r.id} />
+              <button
+                type="submit"
+                className="h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-600 transition hover:border-electric-500 hover:text-electric-600"
+              >
+                Deshacer pago
               </button>
             </form>
           )}

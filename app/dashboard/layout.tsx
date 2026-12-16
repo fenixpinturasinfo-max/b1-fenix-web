@@ -111,7 +111,8 @@ export default async function DashboardLayout({
           <DashNav items={armarMenu(visibles)} />
         </aside>
 
-        <div className="flex flex-1 flex-col">
+        {/* min-w-0: sin él, un texto largo sin espacios (una URL) ensancha todo el panel */}
+        <div className="flex min-w-0 flex-1 flex-col">
           {/* Topbar: usuario y acciones a la derecha */}
           <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 print:hidden">
             <div className="flex items-center gap-3">

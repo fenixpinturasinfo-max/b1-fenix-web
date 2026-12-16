@@ -1,6 +1,8 @@
 "use server";
 
 import { faltaRazonSocial } from "@/lib/razon-social";
+import { conReintentoDeFolio } from "@/lib/folio";
+import { cajaAbiertaBloqueada } from "@/features/pos/cajaBloqueo";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { esRolGlobal } from "@/lib/auth/permissions";
@@ -396,7 +398,11 @@ export async function cobrarRetiros(
 
       const total = base - descuento;
 
-      const creada = await prisma.$transaction(async (tx) => {
+      const creada = await conReintentoDeFolio(() => prisma.$transaction(async (tx) => {
+        // El efectivo entra al arqueo de la caja: no puede colarse en una ya cerrada
+        if (cajaDelLocal && !(await cajaAbiertaBloqueada(tx, cajaDelLocal.id))) {
+          throw new Error("CAJA_CERRADA");
+        }
         const max = await tx.venta.aggregate({
           where: { localId },
           _max: { correlativo: true },
@@ -442,7 +448,7 @@ export async function cobrarRetiros(
 
         const local = await tx.local.findUnique({ where: { id: localId } });
         return { folio: `${local?.codigo ?? ""}-${String(correlativo).padStart(6, "0")}` };
-      });
+      }));
 
       revalidatePath("/dashboard/ventas/cuenta");
       revalidatePath(`/dashboard/ventas/cuenta/${clienteId}`);
@@ -518,6 +524,9 @@ export async function cobrarRetiros(
   } catch (e) {
     if (e instanceof Error && e.message === "CARRERA") {
       return { error: "Alguien más cobró estos retiros al mismo tiempo. Recarga la página." };
+    }
+    if (e instanceof Error && e.message === "CAJA_CERRADA") {
+      return { error: "Tu caja se cerró mientras cobrabas. Abre caja de nuevo o cobra con otro medio de pago." };
     }
     console.error("[cobrarRetiros] fallo inesperado:", e);
     return { error: "No se pudo generar el cobro. Nada se guardó." };

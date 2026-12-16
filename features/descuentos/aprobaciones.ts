@@ -53,6 +53,7 @@ export async function verificarAprobacion(token: string): Promise<TokenAprobacio
   try {
     const { payload } = await jwtVerify<TokenAprobacion>(token, secreto(), {
       audience: AUDIENCIA_APROBACION,
+      algorithms: ["HS256"],
     });
     if (!payload.solicitudId || !payload.aprobadorId) return null;
     if (payload.accion !== "APROBAR" && payload.accion !== "RECHAZAR") return null;

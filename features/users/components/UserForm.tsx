@@ -14,10 +14,13 @@ const input =
 
 export function UserForm({
   locales,
+  puedeTocarAdmins = false,
   onChange,
   onDone,
 }: {
   locales: LocalOption[];
+  /** Solo un Administrador ofrece el rol Administrador */
+  puedeTocarAdmins?: boolean;
   /** Se dispara ante cualquier edición (para el aviso de "datos sin guardar") */
   onChange?: () => void;
   /** Se dispara tras crear con éxito */
@@ -86,7 +89,7 @@ export function UserForm({
           value={rol}
           onChange={(e) => setRol(e.target.value)}
         >
-          {ROLES_OPCIONES.map((r) => (
+          {ROLES_OPCIONES.filter((r) => puedeTocarAdmins || r.valor !== "ADMINISTRADOR").map((r) => (
             <option key={r.valor} value={r.valor}>
               {r.label}
             </option>

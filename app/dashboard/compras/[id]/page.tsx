@@ -98,12 +98,14 @@ export default async function OCDetallePage({
       pendiente: l.cantidad - l.cantidadRecibida,
     }));
   // Anular la OC es del dueño del documento (permiso de Órdenes), no de quien recepciona.
+  // Solo sin recepciones: si ya llegó algo, el saldo se cierra con "Facturar lo recibido".
+  const algoRecibido = oc.lineas.some((l) => l.cantidadRecibida > 0);
   const puedeAnular =
     escribeOrdenes &&
     oc.estado !== "ANULADA" &&
     oc.estado !== "CERRADA" &&
     !oc.factura &&
-    pendientes.length > 0;
+    !algoRecibido;
   // Recepciona quien tiene Entradas (bodega, encargado); el formulario no se muestra a
   // quien no podría enviarlo. El servidor lo vuelve a exigir en `recepcionarOC`.
   const puedeRecepcionar =
@@ -287,9 +289,20 @@ export default async function OCDetallePage({
           <section className="rounded-2xl border border-slate-200 bg-white p-6">
             <h2 className="mb-1 text-lg font-bold text-navy-950">Registrar factura de compra</h2>
             <p className="mb-3 text-sm text-slate-500">
-              Factura por el total de la OC. IVA 19% · vencimiento según condición de pago del proveedor.
+              Corrige los precios si la factura del proveedor trae otros: la deuda y el costo promedio
+              quedan con lo facturado. IVA 19% · vencimiento según condición de pago del proveedor.
             </p>
-            <FacturaForm ocId={oc.id} neto={neto} hayPendientes={pendientes.length > 0} />
+            <FacturaForm
+              ocId={oc.id}
+              lineas={oc.lineas.map((l) => ({
+                lineaId: l.id,
+                nombre: l.producto.nombre,
+                sku: l.producto.sku,
+                pedida: l.cantidad,
+                recibida: l.cantidadRecibida,
+                costoOC: l.costoUnitario,
+              }))}
+            />
           </section>
         ) : (
           <p className="rounded-2xl border border-dashed border-slate-300 bg-cloud/40 px-5 py-3.5 text-sm text-slate-500">

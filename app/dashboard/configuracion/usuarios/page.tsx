@@ -1,11 +1,12 @@
-import { requireSeccion } from "@/lib/auth/guards";
+import { requireSeccionConNivel } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { getLocalesActivos } from "@/lib/cache";
 import { NuevoUsuarioModal } from "@/features/users/components/NuevoUsuarioModal";
 import { UsuariosList, type UsuarioItem } from "@/features/users/components/UsuariosList";
 
 export default async function UsuariosPage() {
-  const session = await requireSeccion("config.usuarios");
+  const { session, escribe } = await requireSeccionConNivel("config.usuarios");
+  const puedeTocarAdmins = session.rol === "ADMINISTRADOR";
 
   const [usuarios, locales] = await Promise.all([
     prisma.usuario.findMany({
@@ -20,9 +21,12 @@ export default async function UsuariosPage() {
     nombre: u.nombre,
     email: u.email,
     rol: u.rol,
+    localId: u.localId,
     localNombre: u.local?.nombre ?? null,
     activo: u.activo,
   }));
+
+  const opcionesLocal = locales.map((l) => ({ id: l.id, nombre: l.nombre }));
 
   return (
     <div className="space-y-6">
@@ -34,10 +38,16 @@ export default async function UsuariosPage() {
             activas de {items.length}
           </p>
         </div>
-        <NuevoUsuarioModal locales={locales.map((l) => ({ id: l.id, nombre: l.nombre }))} />
+        {escribe && <NuevoUsuarioModal locales={opcionesLocal} puedeTocarAdmins={puedeTocarAdmins} />}
       </div>
 
-      <UsuariosList usuarios={items} sessionUserId={session.sub} />
+      <UsuariosList
+        usuarios={items}
+        sessionUserId={session.sub}
+        locales={opcionesLocal}
+        escribe={escribe}
+        puedeTocarAdmins={puedeTocarAdmins}
+      />
     </div>
   );
 }

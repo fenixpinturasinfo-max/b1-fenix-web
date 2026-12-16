@@ -3,7 +3,7 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
-import { puedeEscribir } from "@/lib/auth/permissions";
+import { esRolGlobal, puedeEscribir } from "@/lib/auth/permissions";
 import {
   firmarVale,
   normalizarDescuento,
@@ -11,6 +11,7 @@ import {
   SECCION_DESCUENTO,
 } from "@/lib/descuento";
 import { enviarCorreo } from "@/lib/email";
+import { excedeLimite, registrarIntento } from "@/lib/limite";
 import { formatCLP } from "@/lib/format";
 import {
   firmarAprobacion,
@@ -62,6 +63,7 @@ export async function autorizarDescuento(
           autorizadorId: sesion.sub,
           autorizadorNombre: sesion.nombre,
           monto,
+          operadorId: sesion.sub,
         }),
         autorizadoPor: sesion.nombre,
         monto,
@@ -74,6 +76,17 @@ export async function autorizarDescuento(
       return { error: "Se necesita la autorización de un supervisor." };
     }
 
+    // Mismo freno que el login, y compartiendo su contador por cuenta: probar claves de
+    // un gerente desde la caja no abre un segundo camino de fuerza bruta.
+    const claveCuenta = `login-email:${email}`;
+    const claveCajero = `descuento-cajero:${sesion.sub}`;
+    if (
+      (await excedeLimite(claveCuenta, 5, 15)) ||
+      (await excedeLimite(claveCajero, 10, 15))
+    ) {
+      return { error: "Demasiados intentos fallidos. Espera 15 minutos o pide la aprobación por correo." };
+    }
+
     const autorizador = await prisma.usuario.findUnique({ where: { email } });
     // Se compara igual aunque el usuario no exista para no revelar qué correos son válidos,
     // y para que el tiempo de respuesta no delate la diferencia.
@@ -81,6 +94,7 @@ export async function autorizarDescuento(
     const claveOk = await bcrypt.compare(clave, hash);
 
     if (!autorizador || !autorizador.activo || !claveOk) {
+      await registrarIntento(claveCuenta, claveCajero);
       return { error: "Credenciales incorrectas." };
     }
     if (!(await puedeEscribir(autorizador.rol, SECCION_DESCUENTO))) {
@@ -92,6 +106,7 @@ export async function autorizarDescuento(
         autorizadorId: autorizador.id,
         autorizadorNombre: autorizador.nombre,
         monto,
+        operadorId: sesion.sub,
       }),
       autorizadoPor: autorizador.nombre,
       monto,
@@ -136,7 +151,10 @@ export async function solicitarAprobacionCorreo(
 
     const contexto = String(formData.get("contexto") ?? "POS") === "FACTURA" ? "FACTURA" : "POS";
     const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 120) || null;
-    const localId = String(formData.get("localId") ?? "") || sesion.localId;
+    // Un rol de local solo pide descuentos para su propio local; el formulario no decide.
+    const localId = esRolGlobal(sesion.rol)
+      ? String(formData.get("localId") ?? "") || sesion.localId
+      : sesion.localId;
     if (!localId) return { error: "No se pudo determinar el local de la venta." };
 
     const enlaces = urlBase();
@@ -268,6 +286,16 @@ export async function consultarAprobacion(solicitudId: string): Promise<EstadoCo
     }
 
     if (s.estado === "APROBADA" && s.resueltaPor) {
+      // Una aprobación entrega UN vale. Sin esto, cada consulta firmaba uno nuevo y la
+      // misma aprobación servía para descontar ese monto en ventas indefinidamente.
+      // El UPDATE condicionado hace que, ante dos consultas simultáneas, gane una sola.
+      const entregado = await prisma.solicitudDescuento.updateMany({
+        where: { id: solicitudId, estado: "APROBADA", valeEmitidoEn: null },
+        data: { valeEmitidoEn: new Date() },
+      });
+      if (entregado.count !== 1) {
+        return { estado: "ERROR", error: "Esta autorización ya se usó. Pide una nueva." };
+      }
       return {
         estado: "APROBADA",
         monto: s.monto,
@@ -276,6 +304,7 @@ export async function consultarAprobacion(solicitudId: string): Promise<EstadoCo
           autorizadorId: s.resueltaPor.id,
           autorizadorNombre: s.resueltaPor.nombre,
           monto: s.monto,
+          operadorId: sesion.sub,
         }),
       };
     }
