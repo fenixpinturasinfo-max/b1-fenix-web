@@ -1,22 +1,21 @@
 import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { SectionTitle } from "@/components/ui/SectionTitle";
+import { INSTAGRAM_URL } from "@/lib/redes";
 
-const INSTAGRAM_URL = "https://www.instagram.com/pinturas.fenix";
 
 /**
- * Galería de trabajos y tienda.
- * Para usar fotos reales: guarda las imágenes como public/gallery/trabajo-1.jpg,
- * trabajo-2.jpg, etc. y este componente las mostrará automáticamente.
+ * Galería de trabajos y tiendas. Se oculta sola mientras la lista esté vacía: mejor no
+ * mostrar la sección que mostrar cuadros de relleno a los clientes.
+ *
+ * Para publicarla: guarda fotos reales (cuadradas, ~1200 px) en public/gallery/ y agrégalas
+ * aquí, por ejemplo:
+ *   { src: "/gallery/pintura-completa.jpg", alt: "Auto rojo recién pintado", label: "Pintura completa" },
  */
-const items = [
-  { src: "/gallery/trabajo-1.jpg", alt: "Trabajo de pintura automotriz terminado", label: "Pintura completa" },
-  { src: "/gallery/trabajo-2.jpg", alt: "Pulido y detailing de vehículo", label: "Pulido y detailing" },
-  { src: "/gallery/trabajo-3.jpg", alt: "Interior de la tienda Fenix San Bernardo", label: "Tienda San Bernardo" },
-  { src: "/gallery/trabajo-4.jpg", alt: "Tienda Fenix Buin", label: "Tienda Buin" },
-];
+const items: { src: string; alt: string; label: string }[] = [];
 
 export function Gallery() {
+  if (items.length === 0) return null;
   return (
     <section className="bg-cloud py-14 sm:py-20">
       <Container>
@@ -53,9 +52,6 @@ export function Gallery() {
             </a>
           ))}
         </div>
-        <p className="mt-4 text-center text-xs text-slate-400">
-          Sube tus fotos a <code>public/gallery/</code> (trabajo-1.jpg a trabajo-4.jpg) para verlas aquí.
-        </p>
       </Container>
     </section>
   );

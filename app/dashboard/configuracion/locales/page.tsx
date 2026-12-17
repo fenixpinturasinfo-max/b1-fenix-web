@@ -45,6 +45,7 @@ export default async function LocalesPage() {
               direccion: l.direccion,
               comuna: l.comuna,
               horario: l.horario,
+              telefono: l.telefono,
               esMatriz: l.esMatriz,
               razonSocialId: l.razonSocialId,
               razonSocialNombre: l.razonSocial?.razonSocial ?? null,

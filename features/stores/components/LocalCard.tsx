@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LocalForm, type LocalData, type OpcionRazonSocial } from "./LocalForm";
 import { toggleLocalActivo } from "../actions";
+import { telefonoLegible } from "../lib";
 
 export function LocalCard({
   local,
@@ -60,6 +61,7 @@ export function LocalCard({
             )
           )}
           {local.horario && <p className="text-xs text-slate-400">{local.horario}</p>}
+          {local.telefono && <p className="text-xs text-slate-400">☎ {telefonoLegible(local.telefono)}</p>}
           <p className="mt-1 text-xs text-slate-400">{usuarios} usuarios asignados</p>
         </div>
         <div className="flex gap-2">

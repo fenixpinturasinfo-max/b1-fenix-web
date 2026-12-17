@@ -3,6 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { exigirEscritura } from "@/lib/auth/guards";
+import { normalizarTelefono } from "./lib";
 
 export interface ActionState {
   error?: string;
@@ -33,6 +34,11 @@ export async function guardarLocal(
     const direccion = String(formData.get("direccion") ?? "").trim();
     const comuna = String(formData.get("comuna") ?? "").trim();
     const horario = String(formData.get("horario") ?? "").trim() || null;
+    const telefonoCrudo = String(formData.get("telefono") ?? "").trim();
+    const telefono = telefonoCrudo ? normalizarTelefono(telefonoCrudo) : null;
+    if (telefonoCrudo && !telefono) {
+      return { error: "Teléfono no válido. Usa el formato +56 9 1234 5678 o +56 2 2345 6789." };
+    }
     const esMatriz = formData.get("esMatriz") === "on";
     const razonSocialId = String(formData.get("razonSocialId") ?? "") || null;
 
@@ -65,11 +71,11 @@ export async function guardarLocal(
       if (id) {
         await tx.local.update({
           where: { id },
-          data: { codigo, nombre, direccion, comuna, horario, esMatriz, razonSocialId },
+          data: { codigo, nombre, direccion, comuna, horario, telefono, esMatriz, razonSocialId },
         });
       } else {
         await tx.local.create({
-          data: { codigo, nombre, direccion, comuna, horario, esMatriz, razonSocialId },
+          data: { codigo, nombre, direccion, comuna, horario, telefono, esMatriz, razonSocialId },
         });
       }
     });

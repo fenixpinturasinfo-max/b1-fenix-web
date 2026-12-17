@@ -10,6 +10,7 @@ export interface LocalData {
   direccion: string;
   comuna: string;
   horario: string | null;
+  telefono?: string | null;
   esMatriz?: boolean;
   razonSocialId?: string | null;
   /** Nombre de su razón social, para mostrarlo en la tarjeta. */
@@ -101,6 +102,20 @@ export function LocalForm({
           name="horario"
           defaultValue={local?.horario ?? ""}
           placeholder="Lun a Vie 9:00–18:30 · Sáb 9:30–14:00"
+          className={input}
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor={`telefono-${local?.id ?? "new"}`}>
+          Teléfono (opcional, se muestra en la tienda web)
+        </label>
+        <input
+          id={`telefono-${local?.id ?? "new"}`}
+          name="telefono"
+          type="tel"
+          inputMode="tel"
+          defaultValue={local?.telefono ?? ""}
+          placeholder="+56 2 2345 6789"
           className={input}
         />
       </div>

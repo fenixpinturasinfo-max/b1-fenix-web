@@ -15,6 +15,17 @@ const suscribirMovimiento = (cb: () => void) => {
 /** Tiempo por banner. Lo justo para leer título + precio sin que el usuario espere. */
 const MS_POR_BANNER = 8000;
 
+const flecha =
+  "flex h-11 w-11 items-center justify-center rounded-full bg-black/25 text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-black/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+
+function Chevron({ dir }: { dir: "izq" | "der" }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={dir === "izq" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+    </svg>
+  );
+}
+
 /**
  * Carrusel principal de la portada, alimentado por Configuración › Banners.
  *
@@ -145,25 +156,18 @@ export function BannerRotator({ banners }: { banners: BannerPublico[] }) {
 
       {varios && (
         <>
-          <button
-            type="button"
-            onClick={() => ir(actual - 1)}
-            aria-label="Banner anterior"
-            className="absolute left-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-2xl text-white backdrop-blur transition hover:bg-white/30 sm:flex"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            onClick={() => ir(actual + 1)}
-            aria-label="Banner siguiente"
-            className="absolute right-3 top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-2xl text-white backdrop-blur transition hover:bg-white/30 sm:flex"
-          >
-            ›
-          </button>
-
-          <div className="absolute inset-x-0 bottom-5 flex items-center justify-center gap-3">
-            <div className="flex items-center gap-1">
+          {/* Controles agrupados abajo: a los lados tapaban el texto en pantallas medianas.
+              Todos miden 44 px o más para tocarlos con el dedo. */}
+          <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-1 sm:bottom-5">
+            <button
+              type="button"
+              onClick={() => ir(actual - 1)}
+              aria-label="Banner anterior"
+              className={flecha}
+            >
+              <Chevron dir="izq" />
+            </button>
+            <div className="flex items-center">
               {banners.map((x, i) => (
                 <button
                   key={x.id}
@@ -181,12 +185,20 @@ export function BannerRotator({ banners }: { banners: BannerPublico[] }) {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => ir(actual + 1)}
+              aria-label="Banner siguiente"
+              className={flecha}
+            >
+              <Chevron dir="der" />
+            </button>
             {!reducirMovimiento && (
               <button
                 type="button"
                 onClick={() => setPausadoUsuario((p) => !p)}
                 aria-label={pausadoUsuario ? "Reanudar rotación" : "Pausar rotación"}
-                className="flex h-9 items-center rounded-full bg-white/15 px-3 text-xs font-bold text-white backdrop-blur transition hover:bg-white/30"
+                className="ml-2 flex h-11 items-center rounded-full bg-black/25 px-4 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-black/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 {pausadoUsuario ? "▶ Reanudar" : "❚❚ Pausar"}
               </button>

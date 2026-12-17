@@ -1,29 +1,16 @@
 import { Container } from "@/components/ui/Container";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 
-/** TODO: reemplazar por testimonios reales de clientes (talleres). */
-const testimonials = [
-  {
-    quote:
-      "Siempre tienen el color exacto que necesito. Pido por WhatsApp en la mañana y retiro al mediodía, sin perder tiempo de taller.",
-    name: "Carlos M.",
-    role: "Taller de desabolladura y pintura, San Bernardo",
-  },
-  {
-    quote:
-      "La asesoría hace la diferencia. Me armaron el kit completo de pulido Menzerna y el resultado quedó impecable.",
-    name: "Javiera R.",
-    role: "Detailing independiente",
-  },
-  {
-    quote:
-      "Precios convenientes y marcas de verdad: Sikkens, 3M, Norton. Es mi proveedor fijo hace más de un año.",
-    name: "Pedro S.",
-    role: "Maestro pintor, Buin",
-  },
-];
+/**
+ * Testimonios de clientes. Solo reseñas REALES (idealmente copiadas de Google Maps, con
+ * permiso o firmadas como allí aparecen). Mientras la lista esté vacía, la sección no se
+ * muestra. Ejemplo:
+ *   { quote: "Texto de la reseña…", name: "Nombre A.", role: "Taller de pintura, Buin" },
+ */
+const testimonials: { quote: string; name: string; role: string }[] = [];
 
 export function Testimonials() {
+  if (testimonials.length === 0) return null;
   return (
     <section className="py-14 sm:py-20">
       <Container>

@@ -1,6 +1,7 @@
 import { Header } from "@/features/landing/components/Header";
 import { Hero } from "@/features/landing/components/Hero";
 import { TrustStrip } from "@/features/landing/components/TrustStrip";
+import { ComoFunciona } from "@/features/landing/components/ComoFunciona";
 import { QuePintar } from "@/features/landing/components/QuePintar";
 import { BannerRotator } from "@/features/landing/components/BannerRotator";
 import { getBannersPublicos, type BannerPublico } from "@/features/banners/queries";
@@ -21,6 +22,7 @@ import { getProductosPublicos } from "@/features/catalog/data/getProductosPublic
 import { CatalogoEnPausa } from "@/features/landing/components/CatalogoEnPausa";
 import { catalogoWebPublicado, ofertasHabilitadas } from "@/lib/configuracion";
 import { SiteRoot } from "@/components/ui/SiteRoot";
+import { INSTAGRAM_URL } from "@/lib/redes";
 
 // Refresca los datos de locales cada 5 minutos
 export const revalidate = 300;
@@ -41,6 +43,7 @@ async function getLocales(): Promise<LocalPublico[]> {
     direccion: l.direccion,
     comuna: l.comuna,
     horario: l.horario,
+    telefono: null,
     mapsUrl: l.mapsUrl,
     mapsEmbed: l.mapsEmbed,
   }));
@@ -73,17 +76,59 @@ export default async function Home() {
           .join(", ")} y ${locales[locales.length - 1].comuna}`
       : (locales[0]?.comuna ?? "");
 
+  // Datos estructurados (schema.org) para que Google muestre cada tienda con su dirección.
+  // Se escapa "<" para que ningún texto de la BD pueda cerrar el <script>.
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": locales.map((l) => ({
+      "@type": "Store",
+      name: l.nombre,
+      description: "Pintura automotriz y decorativa, insumos y accesorios.",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: l.direccion,
+        addressLocality: l.comuna,
+        addressCountry: "CL",
+      },
+      ...(l.telefono ? { telephone: l.telefono } : {}),
+      sameAs: [INSTAGRAM_URL],
+    })),
+  };
+
   return (
     <SiteRoot>
-      <Header comunas={comunasY} products={productos} catalogoVisible={catalogoVisible} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
+      <Header
+        comunas={comunasY}
+        products={productos}
+        catalogoVisible={catalogoVisible}
+        locales={locales.map((l) => ({
+          id: l.id,
+          nombre: l.nombre,
+          direccion: l.direccion,
+          comuna: l.comuna,
+          horario: l.horario,
+          mapsUrl: l.mapsUrl,
+        }))}
+      />
       <main className="flex-1">
         {/* Sin banners en vivo, la portada de siempre: nunca queda vacía */}
         {banners.length > 0 ? (
-          <BannerRotator banners={banners} />
+          <>
+            {/* Los banners usan h2 (rotan); el título de la página para Google y lectores de pantalla va aquí */}
+            <h1 className="sr-only">
+              Pinturas Fenix: pintura automotriz y decorativa en {comunasY || "Chile"}
+            </h1>
+            <BannerRotator banners={banners} />
+          </>
         ) : (
           <Hero comunas={comunasDot} catalogoVisible={catalogoVisible} />
         )}
         <TrustStrip nLocales={locales.length} comunas={comunasY} />
+        <ComoFunciona comunas={comunasY} />
         {catalogoVisible && <QuePintar products={productos} />}
         {catalogoVisible ? <FeaturedProducts products={productos} /> : <CatalogoEnPausa />}
         {catalogoVisible && <Advisory products={productos} />}
@@ -93,7 +138,7 @@ export default async function Home() {
         <Stores locales={locales} />
         <SectionDivider from="var(--color-cloud)" to="#093a66" />
       </main>
-      <Footer catalogoVisible={catalogoVisible} />
+      <Footer catalogoVisible={catalogoVisible} comunas={comunasDot} />
       {catalogoVisible && (
         <CartDrawer
           locales={locales.map((l) => ({ id: l.id, nombre: l.nombre, comuna: l.comuna }))}

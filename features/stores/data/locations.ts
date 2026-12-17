@@ -21,11 +21,20 @@ export const locations: StoreLocation[] = [
   {
     id: "buin",
     nombre: "Fenix Buin",
-    direccion: "Tienda Fenix Buin",
+    direccion: "Tienda Fenix Buin #7889, esq. Manuel Aravena",
     comuna: "Buin",
     horario: "Lun a Vie 9:00–18:30 · Sáb 9:30–14:00",
     mapsUrl: "https://www.google.com/maps/search/?api=1&query=Pinturas+Fenix+Buin,+Chile",
     mapsEmbed: "https://maps.google.com/maps?q=Pinturas+Fenix+Buin,+Chile&z=15&output=embed",
+  },
+  {
+    id: "rancagua",
+    nombre: "Fenix Rancagua",
+    direccion: "San Martin #752",
+    comuna: "Rancagua",
+    horario: "Lun a Vie 9:00–17:30 · Sáb 9:00–13:00",
+    mapsUrl: "https://www.google.com/maps/search/?api=1&query=San+Martin+752,+Rancagua,+Chile",
+    mapsEmbed: "https://maps.google.com/maps?q=San+Martin+752,+Rancagua,+Chile&z=16&output=embed",
   },
 ];
 

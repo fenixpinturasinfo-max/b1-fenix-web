@@ -7,17 +7,24 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+const SITIO = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
+
 export const metadata: Metadata = {
-  title: "Pinturas Fenix | Pinturas, Insumos y Accesorios Automotrices",
+  // Con la URL pública, Next arma URLs absolutas para la vista previa al compartir el enlace
+  ...(SITIO ? { metadataBase: new URL(SITIO) } : {}),
+  title: "Pinturas Fenix | Pintura automotriz y decorativa en San Bernardo, Buin y Rancagua",
   description:
-    "Especialistas en pintura automotriz en San Bernardo y Buin. Lacas, primers, pulido y detailing de Sikkens, Sherwin-Williams, 3M, Menzerna y más. Arma tu pedido y retíralo en tienda.",
+    "Pintura automotriz igualada al instante y pintura decorativa para el hogar. Sikkens, Sherwin-Williams, 3M, Glasurit y más. Cotiza por WhatsApp y retira en San Bernardo, Buin o Rancagua.",
   keywords: [
     "pintura automotriz",
+    "pintura decorativa",
+    "igualación de color",
     "lacas",
     "primers",
     "detailing",
     "San Bernardo",
     "Buin",
+    "Rancagua",
     "Sikkens",
   ],
   icons: {
@@ -25,11 +32,13 @@ export const metadata: Metadata = {
     apple: "/logo-fenix.png?v=2",
   },
   openGraph: {
-    title: "Pinturas Fenix | Especialistas en pintura automotriz",
+    title: "Pinturas Fenix | Pintura automotriz y decorativa",
     description:
-      "Pinturas, insumos y accesorios automotrices. San Bernardo y Buin.",
+      "Igualamos el color exacto de tu auto. Pinturas, insumos y accesorios en San Bernardo, Buin y Rancagua.",
     locale: "es_CL",
     type: "website",
+    siteName: "Pinturas Fenix",
+    images: [{ url: "/logo-fenix.png?v=2", alt: "Pinturas Fenix" }],
   },
 };
 

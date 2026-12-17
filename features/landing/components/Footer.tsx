@@ -1,8 +1,18 @@
 import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { buildAdvisoryUrl } from "@/lib/whatsapp";
+import { INSTAGRAM_URL, INSTAGRAM_USUARIO } from "@/lib/redes";
+import { IconoInstagram } from "@/components/ui/IconoInstagram";
+import { IconoWhatsApp } from "@/components/ui/IconoWhatsApp";
 
-export function Footer({ catalogoVisible = true }: { catalogoVisible?: boolean }) {
+export function Footer({
+  catalogoVisible = true,
+  comunas = "",
+}: {
+  catalogoVisible?: boolean;
+  /** "San Bernardo · Buin · Rancagua", sale de los locales activos. */
+  comunas?: string;
+}) {
   return (
     <footer id="contacto" className="bg-[#093a66] py-14">
       <Container className="grid gap-10 sm:grid-cols-3">
@@ -22,8 +32,29 @@ export function Footer({ catalogoVisible = true }: { catalogoVisible?: boolean }
             </p>
           </div>
           <p className="mt-3 text-sm text-mist/80">
-            Pinturas, insumos y accesorios automotrices. San Bernardo · Buin, Chile.
+            Pintura automotriz y decorativa, insumos y accesorios.
+            {comunas && <> {comunas}, Chile.</>}
           </p>
+          <div className="mt-5 flex gap-3">
+            <a
+              href={INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Instagram ${INSTAGRAM_USUARIO}`}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 text-white transition hover:border-transparent hover:bg-[linear-gradient(45deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)]"
+            >
+              <IconoInstagram size={20} />
+            </a>
+            <a
+              href={buildAdvisoryUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="WhatsApp Pinturas Fenix"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 text-white transition hover:border-transparent hover:bg-[#25D366]"
+            >
+              <IconoWhatsApp size={20} />
+            </a>
+          </div>
         </div>
         <nav aria-label="Enlaces del sitio">
           <p className="mb-3 text-sm font-bold uppercase tracking-wider text-mist/60">Sitio</p>
@@ -36,7 +67,6 @@ export function Footer({ catalogoVisible = true }: { catalogoVisible?: boolean }
                   ["#locales", "Locales"],
                 ]
               : [
-                  ["#ofertas", "Catálogo"],
                   ["#marcas", "Marcas"],
                   ["#locales", "Locales"],
                 ]
@@ -55,19 +85,21 @@ export function Footer({ catalogoVisible = true }: { catalogoVisible?: boolean }
                 href={buildAdvisoryUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-mist transition hover:text-white"
+                className="inline-flex items-center gap-2 text-mist transition hover:text-white"
               >
+                <IconoWhatsApp size={16} />
                 WhatsApp
               </a>
             </li>
             <li>
               <a
-                href="https://www.instagram.com/pinturas.fenix"
+                href={INSTAGRAM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-mist transition hover:text-white"
+                className="inline-flex items-center gap-2 text-mist transition hover:text-white"
               >
-                Instagram @pinturas.fenix
+                <IconoInstagram size={16} />
+                Instagram {INSTAGRAM_USUARIO}
               </a>
             </li>
             <li>

@@ -155,6 +155,8 @@ model Local {
   direccion String
   comuna    String
   horario   String?
+  // Teléfono público del local (portada: botón "Llamar"). Opcional.
+  telefono  String?
   activo    Boolean  @default(true)
   // Casa matriz: recibe las solicitudes de reposición de los demás locales
   esMatriz  Boolean  @default(false)
