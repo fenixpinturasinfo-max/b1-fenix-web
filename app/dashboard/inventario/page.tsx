@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { esRolGlobal } from "@/lib/auth/permissions";
+import { esRolGlobal, puedeEscribir } from "@/lib/auth/permissions";
 import { requireSeccionConNivel } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { driveConfigurado } from "@/lib/drive";
@@ -17,11 +17,12 @@ const ESTADOS: EstadoStock[] = ["TODOS", "SIN", "BAJO", "OK"];
 export default async function InventarioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ estado?: string }>;
+  searchParams: Promise<{ estado?: string; local?: string }>;
 }) {
   // En solo lectura consulta el stock, pero no define mínimos ni ubicaciones
   const { session, escribe: ajusta } = await requireSeccionConNivel("inventario.productos");
-  const { estado } = await searchParams;
+  const { estado, local } = await searchParams;
+  const mueve = await puedeEscribir(session.rol, "inventario.registrar");
   // El botón "Subir foto" solo tiene sentido si el servidor tiene credenciales de Drive
   const subidaDrive = driveConfigurado();
   const estadoInicial = ESTADOS.includes(estado as EstadoStock)
@@ -96,7 +97,10 @@ export default async function InventarioPage({
         </div>
         {ajusta && (
           <div className="flex flex-wrap gap-2">
-            <ImportProductos />
+            <ImportProductos
+              locales={locales.map((l) => ({ id: l.id, nombre: l.nombre }))}
+              localFijo={esRolGlobal(session.rol) ? null : session.localId}
+            />
             <ProductForm
               categorias={categorias.map((c) => ({ id: c.id, nombre: c.nombre }))}
               tipos={tipos}
@@ -114,7 +118,9 @@ export default async function InventarioPage({
         categorias={categorias.map((c) => ({ id: c.id, nombre: c.nombre }))}
         esAdmin={ajusta}
         puedeAjustar={ajusta}
+        puedeMover={mueve}
         estadoInicial={estadoInicial}
+        localInicial={locales.some((l) => l.id === local) ? local : undefined}
         subidaDrive={subidaDrive}
       />
     </div>

@@ -18,6 +18,7 @@ enum Rol {
   JEFE_LOCAL    // encargado: gestiona inventario, compras y ventas de su local
   VENDEDOR      // POS de su local: ventas, pedidos y arqueo
   BODEGA        // inventario y recepciones de su local
+  ENCARGADO_BODEGA // todas las bodegas: quiebres de stock, mínimos y solicitudes de reposición
 }
 
 /// Qué puede hacer un perfil en una sección del menú.
@@ -1187,6 +1188,10 @@ model Banner {
   /// Link de Drive o ruta local. En PRODUCTO es opcional: sin ella, la foto del producto.
   imagen           String?
   imagenMovil      String?
+  /// Video de fondo (link de Drive de la carpeta Banners/Videos o URL .mp4). Solo LINEA y
+  /// PROMOCION; la `imagen` sigue siendo obligatoria: es el respaldo mientras carga, con
+  /// ahorro de datos o si el visitante pidió menos animación.
+  video            String?
   linea            LineaProducto?
   productoId       String?
   producto         Producto?      @relation(fields: [productoId], references: [id], onDelete: SetNull)

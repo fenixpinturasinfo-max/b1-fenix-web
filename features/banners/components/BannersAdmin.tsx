@@ -41,12 +41,14 @@ export function BannersAdmin({
   productos,
   escribe,
   subidaDisponible,
+  subidaVideoDisponible,
   ofertas,
 }: {
   banners: BannerAdmin[];
   productos: ProductoElegible[];
   escribe: boolean;
   subidaDisponible: boolean;
+  subidaVideoDisponible: boolean;
   ofertas: boolean;
 }) {
   const router = useRouter();
@@ -183,12 +185,17 @@ export function BannersAdmin({
                     </button>
                   </div>
                 )}
-                <div className="flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-navy-950 text-xs text-white/60">
+                <div className="relative flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-navy-950 text-xs text-white/60">
                   {b.miniatura ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={b.miniatura} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                   ) : (
                     "Sin imagen"
+                  )}
+                  {b.video && (
+                    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      ▶ Video
+                    </span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -287,6 +294,7 @@ export function BannersAdmin({
             banner={editando === "nuevo" ? undefined : editando}
             productos={productos}
             subidaDisponible={subidaDisponible}
+            subidaVideoDisponible={subidaVideoDisponible}
             ofertas={ofertas}
             onGuardado={onGuardado}
             onCancelar={() => setEditando(null)}

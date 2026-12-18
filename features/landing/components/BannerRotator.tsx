@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { BannerPublico } from "@/features/banners/queries";
 import { AddToCartButton } from "@/features/cart/components/AddToCartButton";
 import { formatCLP } from "@/lib/format";
+import { msBannerConVideo } from "@/lib/video-banner";
 
 const CONSULTA_MOVIMIENTO = "(prefers-reduced-motion: reduce)";
 const suscribirMovimiento = (cb: () => void) => {
@@ -14,6 +15,14 @@ const suscribirMovimiento = (cb: () => void) => {
 
 /** Tiempo por banner. Lo justo para leer título + precio sin que el usuario espere. */
 const MS_POR_BANNER = 8000;
+
+/** "Ahorro de datos" del navegador (Chrome/Android): con él activo no se descargan videos. */
+type ConexionConAhorro = { saveData?: boolean; addEventListener?: (t: string, cb: () => void) => void; removeEventListener?: (t: string, cb: () => void) => void };
+const conexion = () => (navigator as Navigator & { connection?: ConexionConAhorro }).connection;
+const suscribirAhorro = (cb: () => void) => {
+  conexion()?.addEventListener?.("change", cb);
+  return () => conexion()?.removeEventListener?.("change", cb);
+};
 
 const flecha =
   "flex h-11 w-11 items-center justify-center rounded-full bg-black/25 text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-black/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
@@ -49,12 +58,21 @@ export function BannerRotator({ banners }: { banners: BannerPublico[] }) {
 
   const ir = useCallback((i: number) => setActual(((i % n) + n) % n), [n]);
 
+  // Video solo si el visitante no pidió menos animación ni ahorro de datos. En el servidor
+  // no (se pinta la imagen de respaldo y el video entra al hidratar, sobre la misma imagen).
+  const ahorroDatos = useSyncExternalStore(suscribirAhorro, () => !!conexion()?.saveData, () => true);
+  const puedeVideo = !reducirMovimiento && !ahorroDatos;
+  // Un banner con video dura lo que su video (8 a 20 s); se conoce al cargar sus metadatos.
+  const [duraciones, setDuraciones] = useState<Record<string, number>>({});
+
   const corriendo = varios && !pausadoUsuario && !enFoco && !reducirMovimiento;
+  const idActual = banners[actual]?.id;
+  const msActual = (idActual && duraciones[idActual]) || MS_POR_BANNER;
   useEffect(() => {
     if (!corriendo) return;
-    const t = setTimeout(() => ir(actual + 1), MS_POR_BANNER);
+    const t = setTimeout(() => ir(actual + 1), msActual);
     return () => clearTimeout(t);
-  }, [corriendo, actual, ir]);
+  }, [corriendo, actual, ir, msActual]);
 
   const b = banners[actual];
   if (!b) return null;
@@ -92,7 +110,13 @@ export function BannerRotator({ banners }: { banners: BannerPublico[] }) {
         aria-label={`${actual + 1} de ${n}: ${b.titulo}`}
         className="motion-safe:animate-[aparecer_.5s_ease-out] relative min-h-[460px] sm:min-h-[520px] lg:min-h-[560px]"
       >
-        <Fondo banner={b} prioridad={actual === 0} />
+        <Fondo
+          banner={b}
+          prioridad={actual === 0}
+          conVideo={puedeVideo}
+          pausado={pausadoUsuario}
+          onDuracion={(ms) => setDuraciones((d) => (d[b.id] === ms ? d : { ...d, [b.id]: ms }))}
+        />
         {/* Velo: el texto blanco sobre cualquier foto debe cumplir contraste AA */}
         <div
           aria-hidden="true"
@@ -215,8 +239,51 @@ export function BannerRotator({ banners }: { banners: BannerPublico[] }) {
  * así que se usa <img> y no next/image: no hay nada que optimizar y evita tener que
  * autorizar el dominio de Drive en la configuración de imágenes.
  */
-function Fondo({ banner, prioridad }: { banner: BannerPublico; prioridad: boolean }) {
+function Fondo({
+  banner,
+  prioridad,
+  conVideo,
+  pausado,
+  onDuracion,
+}: {
+  banner: BannerPublico;
+  prioridad: boolean;
+  /** `false` con "reducir movimiento", ahorro de datos o durante el render del servidor. */
+  conVideo: boolean;
+  /** Botón "Pausar" del carrusel: también detiene el video (WCAG 2.2.2). */
+  pausado: boolean;
+  onDuracion: (ms: number) => void;
+}) {
   const [rota, setRota] = useState(false);
+  const [videoRoto, setVideoRoto] = useState(false);
+  const ref = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    if (pausado) v.pause();
+    else v.play().catch(() => {}); // el navegador puede bloquear el autoplay: queda el poster
+  }, [pausado]);
+
+  if (banner.video && conVideo && !videoRoto) {
+    return (
+      <video
+        ref={ref}
+        src={banner.video}
+        poster={banner.imagen ?? undefined}
+        muted
+        loop
+        playsInline
+        autoPlay={!pausado}
+        preload={prioridad ? "auto" : "metadata"}
+        aria-hidden="true"
+        onLoadedMetadata={(e) => onDuracion(msBannerConVideo(e.currentTarget.duration))}
+        onError={() => setVideoRoto(true)}
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+    );
+  }
+
   if (!banner.imagen || rota) {
     return <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-navy-950 via-[#093a66] to-fenix-600/60" />;
   }

@@ -1,5 +1,6 @@
 import { esRolGlobal } from "@/lib/auth/permissions";
-import { requireSeccion } from "@/lib/auth/guards";
+import { redirect } from "next/navigation";
+import { requireSeccionConNivel } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { getLocalesActivos, getProveedoresActivos } from "@/lib/cache";
 import { OCForm } from "@/features/purchases/components/OCForm";
@@ -9,7 +10,9 @@ export default async function NuevaOCPage({
 }: {
   searchParams: Promise<{ proveedor?: string }>;
 }) {
-  const session = await requireSeccion("compras.ordenes");
+  const { session, escribe } = await requireSeccionConNivel("compras.ordenes");
+  // En solo lectura consulta las órdenes, pero no llega al formulario: guardarlo fallaría
+  if (!escribe) redirect("/dashboard/compras");
   const { proveedor: proveedorParam } = await searchParams;
 
   const [proveedores, locales, productos, stockRows, precioRows] = await Promise.all([

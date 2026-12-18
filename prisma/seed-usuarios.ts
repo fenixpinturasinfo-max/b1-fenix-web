@@ -33,7 +33,7 @@ const RESETEAR = process.env.RESET === "1";
 /** Código del local que actúa como casa matriz (recibe las solicitudes de reposición) */
 const CODIGO_MATRIZ = "SB";
 
-type Rol = "ADMINISTRADOR" | "GERENTE" | "JEFE_LOCAL" | "VENDEDOR" | "BODEGA";
+type Rol = "ADMINISTRADOR" | "GERENTE" | "JEFE_LOCAL" | "VENDEDOR" | "BODEGA" | "ENCARGADO_BODEGA";
 
 interface Cuenta {
   email: string;

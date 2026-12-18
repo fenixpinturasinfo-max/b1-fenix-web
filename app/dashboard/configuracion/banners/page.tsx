@@ -50,6 +50,7 @@ export default async function BannersPage() {
       productos={elegibles}
       escribe={escribe}
       subidaDisponible={driveConfigurado("banners")}
+      subidaVideoDisponible={driveConfigurado("videos")}
       ofertas={ofertas}
     />
   );

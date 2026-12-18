@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { esRolGlobal } from "@/lib/auth/permissions";
-import { requireSeccion } from "@/lib/auth/guards";
+import { requireSeccionConNivel } from "@/lib/auth/guards";
 import { prisma } from "@/lib/prisma";
 import { OCLista, type FiltroOC, type OCRow } from "@/features/purchases/components/OCLista";
 
@@ -13,7 +13,7 @@ export default async function ComprasPage({
 }: {
   searchParams: Promise<{ estado?: string }>;
 }) {
-  const session = await requireSeccion("compras.ordenes");
+  const { session, escribe } = await requireSeccionConNivel("compras.ordenes");
   const { estado } = await searchParams;
   const filtroInicial = FILTROS.includes(estado as FiltroOC) ? (estado as FiltroOC) : "TODAS";
 
@@ -57,12 +57,14 @@ export default async function ComprasPage({
             Compras a proveedores. Al recepcionar sube el stock y se recalcula el costo promedio.
           </p>
         </div>
-        <Link
-          href="/dashboard/compras/nueva"
-          className="bg-flame h-11 rounded-xl px-5 font-bold leading-[44px] text-white transition hover:opacity-90"
-        >
-          ＋ Nueva OC
-        </Link>
+        {escribe && (
+          <Link
+            href="/dashboard/compras/nueva"
+            className="bg-flame h-11 rounded-xl px-5 font-bold leading-[44px] text-white transition hover:opacity-90"
+          >
+            ＋ Nueva OC
+          </Link>
+        )}
       </div>
 
       <OCLista rows={rows} filtroInicial={filtroInicial} />

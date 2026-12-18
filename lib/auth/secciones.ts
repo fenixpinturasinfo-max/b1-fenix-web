@@ -518,4 +518,18 @@ export const MATRIZ_DEFECTO: Record<string, Record<string, Nivel>> = {
     "compras.entradas": "TOTAL",
     "compras.partidas": "LECTURA",
   },
+  // Supervisa el stock de todas las tiendas. Nace con lo justo para su trabajo: detectar
+  // quiebres, fijar mínimos y pedir reposición. No mueve stock ni recibe mercadería (eso
+  // lo hace la bodega de cada tienda); si hace falta, se abre en Configuración › Perfiles.
+  ENCARGADO_BODEGA: {
+    "inventario.productos": "TOTAL",
+    // Abre tomas en cualquier tienda: las cuenta él o la bodega de esa tienda. Sin
+    // "toma-aprobar": el ajuste al stock lo autoriza gerencia, no quien organiza el conteo.
+    "inventario.toma": "TOTAL",
+    "inventario.movimientos": "LECTURA",
+    "compras.solicitudes": "TOTAL",
+    "compras.ordenes": "LECTURA",
+    "compras.entradas": "LECTURA",
+    "compras.partidas": "LECTURA",
+  },
 };

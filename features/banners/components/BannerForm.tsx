@@ -5,6 +5,8 @@ import { guardarBanner, type ActionState } from "../actions";
 import type { BannerAdmin, BannerPublico } from "../queries";
 import { destinoValido, LARGO, TIPO_INFO, type TipoBanner } from "../reglas";
 import { BannerImagenInput } from "./BannerImagenInput";
+import { BannerVideoInput } from "./BannerVideoInput";
+import { urlVideoReproducible } from "@/lib/video-banner";
 import { BannerRotator } from "@/features/landing/components/BannerRotator";
 import { LINEA_INFO, LINEAS, type Linea } from "@/lib/linea";
 import { urlImagenProducto } from "@/lib/imagen-producto";
@@ -37,6 +39,7 @@ export function BannerForm({
   banner,
   productos,
   subidaDisponible,
+  subidaVideoDisponible,
   ofertas,
   onGuardado,
   onCancelar,
@@ -44,6 +47,8 @@ export function BannerForm({
   banner?: BannerAdmin;
   productos: ProductoElegible[];
   subidaDisponible: boolean;
+  /** Carpeta Banners/Videos de Drive configurada: muestra "Subir video". */
+  subidaVideoDisponible: boolean;
   ofertas: boolean;
   onGuardado: (msg: string) => void;
   onCancelar: () => void;
@@ -58,6 +63,8 @@ export function BannerForm({
   const [bajada, setBajada] = useState(banner?.bajada ?? "");
   const [imagen, setImagen] = useState(banner?.imagen ?? "");
   const [imagenMovil, setImagenMovil] = useState(banner?.imagenMovil ?? "");
+  const [conVideo, setConVideo] = useState(!!banner?.video);
+  const [video, setVideo] = useState(banner?.video ?? "");
   const [ctaTexto, setCtaTexto] = useState(banner?.ctaTexto ?? "");
   const [ctaUrl, setCtaUrl] = useState(banner?.ctaUrl ?? "");
 
@@ -75,6 +82,8 @@ export function BannerForm({
   }, [busqueda, productos]);
 
   const destinoMal = tipo === "PROMOCION" && ctaUrl.trim() !== "" && !destinoValido(ctaUrl);
+  // El banner de artículo muestra la foto del envase: ahí no va video de fondo.
+  const usaVideo = conVideo && tipo !== "PRODUCTO";
 
   // Vista previa con la misma forma que recibe la tienda.
   const previa: BannerPublico = {
@@ -87,6 +96,7 @@ export function BannerForm({
     bajada: bajada || null,
     imagen: urlImagenProducto(imagen || (tipo === "PRODUCTO" ? producto?.imagen : null), 1280),
     imagenMovil: urlImagenProducto(imagenMovil, 900),
+    video: usaVideo ? urlVideoReproducible(video) : null,
     cta:
       tipo === "LINEA"
         ? { texto: `Ver ${LINEA_INFO[linea].nombre.toLowerCase()}`, href: "#" }
@@ -256,19 +266,63 @@ export function BannerForm({
           )}
         </fieldset>
 
-        {/* 3. Imagen */}
+        {/* 3. Fondo */}
         <fieldset className="space-y-3">
-          <legend className="mb-2 text-sm font-bold text-navy-950">3. Imagen</legend>
+          <legend className="mb-2 text-sm font-bold text-navy-950">3. Fondo</legend>
+
+          {tipo !== "PRODUCTO" && (
+            <div role="radiogroup" aria-label="Tipo de fondo" className="inline-flex rounded-xl border border-slate-300 p-1">
+              {[
+                { v: false, t: "🖼 Imagen" },
+                { v: true, t: "🎬 Video" },
+              ].map((o) => (
+                <button
+                  key={o.t}
+                  type="button"
+                  role="radio"
+                  aria-checked={conVideo === o.v}
+                  onClick={() => setConVideo(o.v)}
+                  className={`h-9 rounded-lg px-4 text-sm font-semibold transition ${
+                    conVideo === o.v ? "bg-navy-950 text-white" : "text-slate-600 hover:text-navy-950"
+                  }`}
+                >
+                  {o.t}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {usaVideo ? (
+            <div>
+              <span className={etiquetaCls}>Video *</span>
+              <BannerVideoInput valor={video} onChange={setVideo} subidaDisponible={subidaVideoDisponible} />
+              <p className="mt-1 text-xs text-slate-500">
+                Se reproduce sin sonido y en bucle detrás del texto. El banner dura lo que el video (8 a 20 segundos).
+              </p>
+            </div>
+          ) : (
+            // Sin video se guarda vacío: un banner que vuelve a "Imagen" no arrastra el video viejo.
+            <input type="hidden" name="video" value="" />
+          )}
+
           <div>
-            <span className={etiquetaCls}>Escritorio {tipo === "PRODUCTO" ? <span className="font-normal text-slate-400">(opcional: si no, la foto del producto)</span> : "*"}</span>
+            <span className={etiquetaCls}>
+              {usaVideo ? "Imagen de respaldo *" : "Escritorio"}{" "}
+              {tipo === "PRODUCTO" ? <span className="font-normal text-slate-400">(opcional: si no, la foto del producto)</span> : usaVideo ? "" : "*"}
+            </span>
             <BannerImagenInput name="imagen" valor={imagen} onChange={setImagen} ladoMax={1920} medida="1920 × 720" subidaDisponible={subidaDisponible} />
+            {usaVideo && (
+              <p className="mt-1 text-xs text-slate-500">
+                Ideal: un cuadro del mismo video. Se ve mientras el video carga, con ahorro de datos o si el visitante pidió menos animación.
+              </p>
+            )}
           </div>
           <div>
             <span className={etiquetaCls}>Móvil <span className="font-normal text-slate-400">(opcional: vertical, se ve mejor en celulares)</span></span>
             <BannerImagenInput name="imagenMovil" valor={imagenMovil} onChange={setImagenMovil} ladoMax={1000} medida="800 × 1000" subidaDisponible={subidaDisponible} opcional="Opcional" />
           </div>
           <p className="text-xs text-slate-500">
-            Deja el lado izquierdo de la foto despejado: ahí va el texto. Las imágenes se guardan en la carpeta Banners de Drive.
+            Deja el lado izquierdo despejado: ahí va el texto. Las imágenes se guardan en la carpeta Banners de Drive{usaVideo ? " y los videos en Banners/Videos" : ""}.
           </p>
         </fieldset>
 

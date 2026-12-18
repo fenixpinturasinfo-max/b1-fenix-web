@@ -3,7 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { exigirEscritura } from "@/lib/auth/guards";
-import { subirImagenADrive } from "@/lib/drive";
+import {
+  esSesionDrive,
+  iniciarSubidaReanudable,
+  publicarArchivoDeCarpeta,
+  subirImagenADrive,
+  subirTrozo,
+} from "@/lib/drive";
+import { normalizarVideo, TIPOS_VIDEO, VIDEO_MAX_BYTES, VIDEO_MAX_MB } from "@/lib/video-banner";
 import { normalizarImagenProducto } from "@/lib/imagen-producto";
 import { instanteSantiago } from "@/lib/fechas";
 import { lineaDesdeTexto } from "@/lib/linea";
@@ -42,6 +49,12 @@ function fechaChile(raw: string, finDelDia = false): Date | null | "invalida" {
   return instanteSantiago(y, mes, finDelDia ? d + 1 : d);
 }
 
+function sinImagen(video: string | null) {
+  return video
+    ? "Sube también la imagen de respaldo: se ve mientras carga el video y cuando no se puede reproducir."
+    : "Sube la imagen de escritorio: sin ella el banner no se puede mostrar.";
+}
+
 /** Crea o edita un banner (con `id`, edita). */
 export async function guardarBanner(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
@@ -62,6 +75,10 @@ export async function guardarBanner(_prev: ActionState, formData: FormData): Pro
     if (imgMovil.error) return { error: `Imagen móvil: ${imgMovil.error}` };
     const imagen = img.valor ?? null;
     const imagenMovil = imgMovil.valor ?? null;
+    const vid = normalizarVideo(String(formData.get("video") ?? ""));
+    if (vid.error) return { error: `Video: ${vid.error}` };
+    // El banner de artículo muestra la foto del envase: un video de fondo no calza ahí.
+    const video = tipo === "PRODUCTO" ? null : (vid.valor ?? null);
 
     const desde = fechaChile(String(formData.get("desde") ?? ""));
     const hasta = fechaChile(String(formData.get("hasta") ?? ""), true);
@@ -81,7 +98,7 @@ export async function guardarBanner(_prev: ActionState, formData: FormData): Pro
       linea = lineaDesdeTexto(formData.get("linea"));
       if (!linea) return { error: "Elige la línea que presenta el banner." };
       if (!titulo) return { error: "Escribe el título del banner." };
-      if (!imagen) return { error: "Sube la imagen de escritorio: sin ella el banner no se puede mostrar." };
+      if (!imagen) return { error: sinImagen(video) };
     } else if (tipo === "PRODUCTO") {
       productoId = String(formData.get("productoId") ?? "") || null;
       if (!productoId) return { error: "Busca y elige el producto que quieres destacar." };
@@ -96,7 +113,7 @@ export async function guardarBanner(_prev: ActionState, formData: FormData): Pro
       }
     } else {
       if (!titulo) return { error: "Escribe el título del banner." };
-      if (!imagen) return { error: "Sube la imagen de escritorio: sin ella el banner no se puede mostrar." };
+      if (!imagen) return { error: sinImagen(video) };
       ctaTexto = texto(formData, "ctaTexto", LARGO.ctaTexto);
       ctaUrl = String(formData.get("ctaUrl") ?? "").trim() || null;
       if (ctaUrl && !destinoValido(ctaUrl)) {
@@ -115,6 +132,7 @@ export async function guardarBanner(_prev: ActionState, formData: FormData): Pro
       bajada,
       imagen,
       imagenMovil,
+      video,
       linea,
       productoId,
       ctaTexto,
@@ -196,6 +214,7 @@ export async function duplicarBanner(id: string): Promise<ActionState> {
         bajada: b.bajada,
         imagen: b.imagen,
         imagenMovil: b.imagenMovil,
+        video: b.video,
         linea: b.linea,
         productoId: b.productoId,
         ctaTexto: b.ctaTexto,
@@ -258,5 +277,70 @@ export async function subirImagenBanner(formData: FormData): Promise<{ url?: str
     }
     if (msg.includes("invalid_grant")) return { error: "La autorización de Drive caducó: hay que volver a autorizar la cuenta." };
     return { error: "No se pudo subir la imagen. Intenta de nuevo o pega el link." };
+  }
+}
+
+// ─────────────────────────── Video ───────────────────────────
+//
+// El video viaja en trozos de 3 MB (Vercel no acepta envíos de más de 4,5 MB): el
+// navegador pide abrir la sesión, manda los trozos en orden y el último devuelve el link.
+
+/** Tamaño de cada trozo: múltiplo de 256 KB, como exige Drive (salvo el último). */
+const TROZO = 3 * 1024 * 1024;
+
+function errorVideo(e: unknown, accion: string): { error: string } {
+  console.error(`[banners] video (${accion}):`, e);
+  const msg = e instanceof Error ? e.message : "";
+  if (msg.includes("No autorizado")) return { error: "No tienes permiso para subir videos." };
+  if (msg.includes("no configurado")) {
+    return { error: "Falta configurar la carpeta Videos de Drive en el servidor. Pega el link del video." };
+  }
+  if (msg.includes("invalid_grant")) return { error: "La autorización de Drive caducó: hay que volver a autorizar la cuenta." };
+  return { error: "No se pudo subir el video. Revisa tu conexión e intenta de nuevo." };
+}
+
+/** Abre la subida. Devuelve la sesión y el tamaño de trozo que debe usar el navegador. */
+export async function iniciarSubidaVideo(datos: {
+  tipo: string;
+  tamano: number;
+}): Promise<{ sesion?: string; trozo?: number; error?: string }> {
+  try {
+    await exigirEscritura(SECCION);
+    if (!(TIPOS_VIDEO as readonly string[]).includes(datos.tipo)) {
+      return { error: "Formato no soportado: usa un video MP4 (o WebM)." };
+    }
+    if (!Number.isInteger(datos.tamano) || datos.tamano <= 0) return { error: "Selecciona un video." };
+    if (datos.tamano > VIDEO_MAX_BYTES) {
+      return { error: `El video pesa más de ${VIDEO_MAX_MB} MB. Acórtalo o expórtalo en menor calidad (1080p).` };
+    }
+    const ext = datos.tipo === "video/webm" ? "webm" : "mp4";
+    const nombre = `banner-video-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${ext}`;
+    const sesion = await iniciarSubidaReanudable(nombre, datos.tipo, datos.tamano, "videos");
+    return { sesion, trozo: TROZO };
+  } catch (e) {
+    return errorVideo(e, "iniciar");
+  }
+}
+
+/** Sube un trozo. Con el último, publica el archivo y devuelve su link de Drive. */
+export async function subirTrozoVideo(formData: FormData): Promise<{ listo?: boolean; url?: string; error?: string }> {
+  try {
+    await exigirEscritura(SECCION);
+    const sesion = String(formData.get("sesion") ?? "");
+    const inicio = Number(formData.get("inicio"));
+    const total = Number(formData.get("total"));
+    const trozo = formData.get("trozo");
+    if (!esSesionDrive(sesion)) return { error: "Sesión de subida inválida. Vuelve a elegir el video." };
+    if (!(trozo instanceof Blob) || trozo.size === 0 || trozo.size > TROZO) return { error: "Trozo de video inválido." };
+    if (!Number.isInteger(inicio) || !Number.isInteger(total) || inicio < 0 || total > VIDEO_MAX_BYTES || inicio + trozo.size > total) {
+      return { error: "Trozo de video inválido." };
+    }
+
+    const id = await subirTrozo(sesion, new Uint8Array(await trozo.arrayBuffer()), inicio, total);
+    if (!id) return { listo: false };
+    const url = await publicarArchivoDeCarpeta(id, "videos");
+    return { listo: true, url };
+  } catch (e) {
+    return errorVideo(e, "trozo");
   }
 }

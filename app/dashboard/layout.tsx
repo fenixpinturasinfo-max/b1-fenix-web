@@ -37,6 +37,7 @@ const rolLabel: Record<string, string> = {
   JEFE_LOCAL: "Encargado de Local",
   VENDEDOR: "Vendedor",
   BODEGA: "Bodega",
+  ENCARGADO_BODEGA: "Encargado de Bodega",
 };
 
 /**

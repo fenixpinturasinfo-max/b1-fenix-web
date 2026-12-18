@@ -13,7 +13,7 @@ export interface ActionState {
 }
 
 const NIVELES_VALIDOS: Nivel[] = ["TOTAL", "LECTURA", "SIN_ACCESO"];
-const EDITABLES = ["GERENTE", "JEFE_LOCAL", "VENDEDOR", "BODEGA"];
+const EDITABLES = ["GERENTE", "JEFE_LOCAL", "VENDEDOR", "BODEGA", "ENCARGADO_BODEGA"];
 
 /**
  * Guarda la matriz de permisos de un perfil.

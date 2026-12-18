@@ -76,7 +76,9 @@ export const CACHE_TAG_PERMISOS = TAG_PERMISOS;
 
 /** Roles que ven todos los locales (no tienen uno asignado) */
 export function esRolGlobal(rol: string): boolean {
-  return rol === "ADMINISTRADOR" || rol === "GERENTE";
+  // ENCARGADO_BODEGA supervisa el stock de todas las tiendas: comparte el alcance del
+  // gerente, pero no sus secciones. Qué pantallas abre lo decide su matriz de permisos.
+  return rol === "ADMINISTRADOR" || rol === "GERENTE" || rol === "ENCARGADO_BODEGA";
 }
 
 export type { SessionPayload };

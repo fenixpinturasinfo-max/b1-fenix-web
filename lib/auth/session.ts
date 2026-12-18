@@ -16,7 +16,7 @@ const SESSION_HOURS = 10; // duración de un turno
  */
 const AUDIENCIA_SESION = "fenix:sesion";
 
-const ROLES_VALIDOS = ["ADMINISTRADOR", "GERENTE", "JEFE_LOCAL", "VENDEDOR", "BODEGA"] as const;
+const ROLES_VALIDOS = ["ADMINISTRADOR", "GERENTE", "JEFE_LOCAL", "VENDEDOR", "BODEGA", "ENCARGADO_BODEGA"] as const;
 
 export interface SessionPayload {
   sub: string; // userId

@@ -1,15 +1,17 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { esRolGlobal, seccionesVisibles } from "@/lib/auth/permissions";
+import { esRolGlobal, puedeEscribir, seccionesVisibles } from "@/lib/auth/permissions";
 import { horaActual } from "@/lib/fechas";
 import { BrushUnderline } from "@/components/ui/BrushUnderline";
 import { AccesosRapidos } from "@/features/dashboard/components/AccesosRapidos";
 import { DashBodega } from "@/features/dashboard/components/DashBodega";
+import { DashEncargadoBodega } from "@/features/dashboard/components/DashEncargadoBodega";
 import { DashGerencia } from "@/features/dashboard/components/DashGerencia";
 import { DashJefeLocal } from "@/features/dashboard/components/DashJefeLocal";
 import { DashVendedor } from "@/features/dashboard/components/DashVendedor";
 import {
   datosBodega,
+  datosEncargadoBodega,
   datosGerencia,
   datosJefeLocal,
   datosVendedor,
@@ -50,6 +52,20 @@ export default async function DashboardPage() {
         return <DashVendedor datos={await datosVendedor(ctx)} />;
       case "BODEGA":
         return <DashBodega datos={await datosBodega(ctx)} />;
+      case "ENCARGADO_BODEGA": {
+        const [datos, puedeSolicitar, puedeContar] = await Promise.all([
+          datosEncargadoBodega(ctx),
+          puedeEscribir(rol, "compras.solicitudes"),
+          puedeEscribir(rol, "inventario.toma"),
+        ]);
+        return (
+          <DashEncargadoBodega
+            datos={datos}
+            puedeSolicitar={puedeSolicitar}
+            puedeContar={puedeContar}
+          />
+        );
+      }
       case "JEFE_LOCAL":
         return <DashJefeLocal datos={await datosJefeLocal(ctx)} />;
       case "ADMINISTRADOR":

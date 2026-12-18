@@ -634,3 +634,158 @@ async function saludMaestro(): Promise<SaludMaestro> {
     sinMatriz: matrices === 0,
   };
 }
+
+// ─────────────────────────── Encargado de bodega ───────────────────────────
+
+export interface StockTienda {
+  id: string;
+  nombre: string;
+  quiebres: number;
+  bajos: number;
+  conStock: number;
+}
+
+export interface ProductoTrasladable {
+  productoId: string;
+  sku: string;
+  nombre: string;
+  /** Tiendas donde está en cero */
+  faltaEn: string[];
+  /** Tiendas que tienen, con su cantidad: de ahí puede salir el traslado */
+  hayEn: { tienda: string; cantidad: number }[];
+}
+
+export interface DatosEncargadoBodega {
+  /** Productos activos del catálogo */
+  productos: number;
+  /** Con stock en al menos una tienda */
+  conStock: number;
+  /** En cero sumando todas las tiendas: solo se resuelven comprando */
+  agotados: number;
+  /** Con stock, pero bajo la suma de los mínimos */
+  bajos: number;
+  valor: number;
+  compras: BloqueCompras;
+  solicitudesAbiertas: number;
+  /** Tomas abiertas: alguien tiene que contarlas (él o la bodega de la tienda) */
+  tomasPorContar: number;
+  /** Tomas ya contadas que esperan que gerencia aplique el ajuste */
+  tomasPorAjustar: number;
+  tiendas: StockTienda[];
+  trasladables: ProductoTrasladable[];
+  /** Total de productos que se resuelven con traslado (la lista muestra los primeros) */
+  totalTrasladables: number;
+}
+
+const MAX_TRASLADABLES = 10;
+
+/**
+ * Tablero del encargado de bodega: el stock de todas las tiendas, leído por excepción.
+ *
+ * Cuenta igual que la pantalla de Inventario, que es donde aterriza cada enlace: un
+ * producto sin ficha de stock en una tienda vale 0 ahí (nunca se ha recibido), y en la
+ * vista consolidada manda la suma de las tiendas. Si los criterios difirieran, el número
+ * del tablero no coincidiría con la lista que abre.
+ */
+export async function datosEncargadoBodega(ctx: Contexto): Promise<DatosEncargadoBodega> {
+  if (!ctx.esGlobal) {
+    throw new Error("datosEncargadoBodega solo aplica a roles con visión de todos los locales");
+  }
+
+  const [
+    locales,
+    productos,
+    filas,
+    compras,
+    solicitudesAbiertas,
+    tomasPorContar,
+    tomasPorAjustar,
+  ] = await Promise.all([
+    prisma.local.findMany({
+      where: { activo: true },
+      orderBy: { nombre: "asc" },
+      select: { id: true, nombre: true },
+    }),
+    prisma.producto.findMany({
+      where: { activo: true },
+      select: { id: true, sku: true, nombre: true, precioCosto: true },
+    }),
+    prisma.stockLocal.findMany({
+      where: { producto: { activo: true }, local: { activo: true } },
+      select: { productoId: true, localId: true, cantidad: true, stockMin: true },
+    }),
+    bloqueCompras(ctx),
+    solicitudesPendientesDoc({}),
+    prisma.tomaInventario.count({ where: { estado: "ABIERTA" } }),
+    prisma.tomaInventario.count({ where: { estado: "CONTADA" } }),
+  ]);
+
+  const ficha = new Map<string, { cantidad: number; stockMin: number }>();
+  for (const f of filas) ficha.set(`${f.productoId}|${f.localId}`, f);
+
+  const tiendas: StockTienda[] = locales.map((l) => ({ ...l, quiebres: 0, bajos: 0, conStock: 0 }));
+  const trasladables: (ProductoTrasladable & { disponible: number })[] = [];
+  let conStock = 0;
+  let agotados = 0;
+  let bajos = 0;
+  let valor = 0;
+
+  for (const p of productos) {
+    let total = 0;
+    let minimo = 0;
+    const faltaEn: string[] = [];
+    const hayEn: { tienda: string; cantidad: number }[] = [];
+
+    for (const t of tiendas) {
+      const f = ficha.get(`${p.id}|${t.id}`);
+      const cantidad = f?.cantidad ?? 0;
+      const stockMin = f?.stockMin ?? 0;
+      total += cantidad;
+      minimo += stockMin;
+      if (cantidad <= 0) {
+        t.quiebres++;
+        faltaEn.push(t.nombre);
+      } else {
+        t.conStock++;
+        hayEn.push({ tienda: t.nombre, cantidad });
+        if (cantidad <= stockMin) t.bajos++;
+      }
+    }
+
+    valor += total * p.precioCosto;
+    if (total <= 0) agotados++;
+    else {
+      conStock++;
+      if (total <= minimo) bajos++;
+    }
+    if (faltaEn.length > 0 && hayEn.length > 0) {
+      trasladables.push({ productoId: p.id, sku: p.sku, nombre: p.nombre, faltaEn, hayEn, disponible: total });
+    }
+  }
+
+  // Primero donde más hay para repartir: es el traslado más fácil de autorizar
+  trasladables.sort(
+    (a, b) => b.disponible - a.disponible || a.nombre.localeCompare(b.nombre, "es"),
+  );
+
+  return {
+    productos: productos.length,
+    conStock,
+    agotados,
+    bajos,
+    valor,
+    compras,
+    solicitudesAbiertas,
+    tomasPorContar,
+    tomasPorAjustar,
+    tiendas,
+    totalTrasladables: trasladables.length,
+    trasladables: trasladables.slice(0, MAX_TRASLADABLES).map((t) => ({
+      productoId: t.productoId,
+      sku: t.sku,
+      nombre: t.nombre,
+      faltaEn: t.faltaEn,
+      hayEn: t.hayEn,
+    })),
+  };
+}

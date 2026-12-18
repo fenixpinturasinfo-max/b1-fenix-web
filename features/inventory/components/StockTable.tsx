@@ -320,7 +320,9 @@ export function StockTable({
   categorias,
   esAdmin,
   puedeAjustar = true,
+  puedeMover = true,
   estadoInicial = "TODOS",
+  localInicial,
   subidaDrive = false,
 }: {
   productos: ProductoStock[];
@@ -332,10 +334,14 @@ export function StockTable({
   subidaDrive?: boolean;
   /** Si puede editar mínimos, máximos y ubicación del local. El encargado no. */
   puedeAjustar?: boolean;
+  /** Si tiene "Registrar documento": sin ese permiso el botón Mov. lo devolvería al inicio. */
+  puedeMover?: boolean;
   /** Prefiltro al entrar desde el dashboard (?estado=SIN|BAJO) */
   estadoInicial?: EstadoStock;
+  /** Tienda preseleccionada al entrar desde el dashboard (?local=). Solo si puede elegir. */
+  localInicial?: string;
 }) {
-  const [localSel, setLocalSel] = useState(localFijo ?? CONSOLIDADO);
+  const [localSel, setLocalSel] = useState(localFijo ?? localInicial ?? CONSOLIDADO);
   const [query, setQuery] = useState("");
   const [estado, setEstado] = useState<EstadoStock>(estadoInicial);
   const [marca, setMarca] = useState("TODAS");
@@ -604,6 +610,7 @@ export function StockTable({
                   fila={f}
                   estado={est}
                   mostrarEditar={esConsolidado ? esAdmin : puedeAjustar}
+                  mostrarMover={puedeMover}
                   etiquetaEditar={esConsolidado ? "Editar producto" : "Editar"}
                   esConsolidado={esConsolidado}
                   expandido={expandido === id}
@@ -667,6 +674,7 @@ function FragmentRow({
   estado,
   esConsolidado,
   mostrarEditar,
+  mostrarMover,
   etiquetaEditar,
   expandido,
   onEdit,
@@ -676,6 +684,7 @@ function FragmentRow({
   estado: { label: string; cls: string };
   esConsolidado: boolean;
   mostrarEditar: boolean;
+  mostrarMover: boolean;
   etiquetaEditar: string;
   expandido: boolean;
   onEdit: () => void;
@@ -723,13 +732,15 @@ function FragmentRow({
         </td>
         <td className="px-4 py-2 text-right">
           <div className="flex justify-end gap-1.5">
-            <a
-              href={`/dashboard/inventario/registrar?producto=${p.productoId}`}
-              title="Registrar movimiento de este producto"
-              className="whitespace-nowrap rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-electric-500 hover:text-electric-600"
-            >
-              ↕ Mov.
-            </a>
+            {mostrarMover && (
+              <a
+                href={`/dashboard/inventario/registrar?producto=${p.productoId}`}
+                title="Registrar movimiento de este producto"
+                className="whitespace-nowrap rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-electric-500 hover:text-electric-600"
+              >
+                ↕ Mov.
+              </a>
+            )}
             {mostrarEditar && (
               <button
                 type="button"

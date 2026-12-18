@@ -3,6 +3,7 @@ import { urlImagenProducto } from "@/lib/imagen-producto";
 import { LINEA_INFO, type Linea } from "@/lib/linea";
 import type { Product } from "@/features/catalog/types";
 import { estadoBanner, type EstadoBanner, type TipoBanner } from "./reglas";
+import { urlVideoReproducible } from "@/lib/video-banner";
 
 /** Ancho pedido a Drive para las imágenes del banner. */
 const ANCHO_ESCRITORIO = 1920;
@@ -18,6 +19,7 @@ export interface BannerAdmin {
   bajada: string | null;
   imagen: string | null;
   imagenMovil: string | null;
+  video: string | null;
   linea: Linea | null;
   productoId: string | null;
   ctaTexto: string | null;
@@ -85,6 +87,7 @@ export async function getBannersAdmin(): Promise<BannerAdmin[]> {
       bajada: b.bajada,
       imagen: b.imagen,
       imagenMovil: b.imagenMovil,
+      video: b.video,
       linea: b.linea,
       productoId: b.productoId,
       ctaTexto: b.ctaTexto,
@@ -115,6 +118,8 @@ export interface BannerPublico {
   bajada: string | null;
   imagen: string | null;
   imagenMovil: string | null;
+  /** URL lista para `<video src>`; `imagen` queda como respaldo (poster). */
+  video: string | null;
   cta: { texto: string; href: string } | null;
   /** Solo en banners de artículo: el producto tal como lo usa el carro. */
   producto: Product | null;
@@ -176,6 +181,7 @@ export async function getBannersPublicos(opts: {
         bajada: b.bajada,
         imagen: urlImagenProducto(b.imagen ?? p.imagen, ANCHO_ESCRITORIO),
         imagenMovil: urlImagenProducto(b.imagenMovil, ANCHO_MOVIL),
+        video: null,
         cta: null,
         producto,
       });
@@ -197,6 +203,7 @@ export async function getBannersPublicos(opts: {
       bajada: b.bajada,
       imagen: urlImagenProducto(b.imagen, ANCHO_ESCRITORIO),
       imagenMovil: urlImagenProducto(b.imagenMovil, ANCHO_MOVIL),
+      video: urlVideoReproducible(b.video),
       cta,
       producto: null,
     });

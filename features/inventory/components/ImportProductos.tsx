@@ -16,6 +16,8 @@ const estadoBadge: Record<string, string> = {
   ERROR: "bg-fenix-600/10 text-fenix-600",
 };
 
+const ORDEN_ESTADO: Record<string, number> = { ERROR: 0, NUEVO: 1, ACTUALIZA: 2, SIN_CAMBIO: 3 };
+
 const estadoLabel: Record<string, string> = {
   NUEVO: "Nuevo",
   ACTUALIZA: "Actualiza",
@@ -23,8 +25,17 @@ const estadoLabel: Record<string, string> = {
   ERROR: "Error",
 };
 
-export function ImportProductos() {
+export function ImportProductos({
+  locales,
+  localFijo,
+}: {
+  locales: { id: string; nombre: string }[];
+  /** Encargado/Bodega: solo su tienda. `null` = puede elegir cualquiera. */
+  localFijo: string | null;
+}) {
   const [abierto, setAbierto] = useState(false);
+  const [tienda, setTienda] = useState(localFijo ?? "");
+  const opcionesTienda = localFijo ? locales.filter((l) => l.id === localFijo) : locales;
   const [aplicado, setAplicado] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -99,19 +110,51 @@ export function ImportProductos() {
             </div>
 
             <ol className="space-y-4 text-sm">
-              <li className="flex flex-wrap items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-electric-600 text-xs font-bold text-white">
+              <li className="flex gap-2">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-electric-600 text-xs font-bold text-white">
                   1
                 </span>
-                <span className="text-slate-600">
-                  Descarga la plantilla y complétala en Excel (respeta las columnas y los desplegables).
-                </span>
-                <a
-                  href="/dashboard/inventario/plantilla"
-                  className="font-bold text-electric-600 hover:underline"
-                >
-                  ⬇ Descargar plantilla
-                </a>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p className="text-slate-600">
+                    Elige la tienda y descarga la planilla: trae <b>todos los productos</b> con sus datos y el{" "}
+                    <b>stock mínimo, máximo y ubicación</b> de esa tienda. Cambia lo que necesites o agrega productos al final.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={tienda}
+                      onChange={(e) => setTienda(e.target.value)}
+                      disabled={!!localFijo}
+                      aria-label="Tienda de la planilla"
+                      className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-navy-950 outline-none focus:border-electric-500 disabled:opacity-70"
+                    >
+                      {!localFijo && <option value="">— Elige la tienda —</option>}
+                      {opcionesTienda.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.nombre}
+                        </option>
+                      ))}
+                    </select>
+                    {tienda ? (
+                      <a
+                        href={`/dashboard/inventario/plantilla?local=${encodeURIComponent(tienda)}`}
+                        className="inline-flex h-10 items-center rounded-lg bg-electric-600 px-4 text-sm font-bold text-white transition hover:opacity-90"
+                      >
+                        ⬇ Descargar planilla
+                      </a>
+                    ) : (
+                      <span className="inline-flex h-10 cursor-not-allowed items-center rounded-lg bg-slate-200 px-4 text-sm font-bold text-slate-500">
+                        ⬇ Descargar planilla
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    ¿Solo productos nuevos?{" "}
+                    <a href="/dashboard/inventario/plantilla" className="font-semibold text-electric-600 hover:underline">
+                      Descarga la plantilla vacía
+                    </a>{" "}
+                    (sin stock por tienda).
+                  </p>
+                </div>
               </li>
               <li className="flex flex-wrap items-center gap-2">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-electric-600 text-xs font-bold text-white">
@@ -147,6 +190,11 @@ export function ImportProductos() {
 
             {preview.filas && preview.resumen && !aplicado && (
               <div className="mt-5 space-y-3">
+                {preview.tienda && (
+                  <p className="rounded-xl border border-[#fdba74] bg-[#fff7ed] px-3 py-2 text-sm text-[#9a3412]">
+                    🏪 Planilla de <b>{preview.tienda}</b>: el stock mínimo, máximo y la ubicación se guardan para esa tienda.
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2 text-xs font-bold">
                   <span className="rounded-full bg-lime-400/15 px-3 py-1 text-[#4d7c0f]">
                     {preview.resumen.nuevos} nuevos
@@ -157,6 +205,11 @@ export function ImportProductos() {
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-500">
                     {preview.resumen.sinCambio} sin cambio
                   </span>
+                  {preview.resumen.stock > 0 && (
+                    <span className="rounded-full bg-[#fff7ed] px-3 py-1 text-[#9a3412]">
+                      {preview.resumen.stock} con cambios de stock mín./máx./ubicación
+                    </span>
+                  )}
                   {preview.resumen.errores > 0 && (
                     <span className="rounded-full bg-fenix-600/10 px-3 py-1 text-fenix-600">
                       {preview.resumen.errores} con error
@@ -176,15 +229,16 @@ export function ImportProductos() {
                       </tr>
                     </thead>
                     <tbody>
-                      {preview.filas.map((f) => (
+                      {/* Primero lo que requiere atención: errores, luego cambios; "Sin cambio" al final */}
+                      {[...preview.filas].sort((a, b) => ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado] || a.fila - b.fila).map((f) => (
                         <tr key={f.fila} className="border-t border-slate-100">
                           <td className="px-3 py-2 text-slate-400">{f.fila}</td>
                           <td className="px-3 py-2 font-mono text-xs text-slate-500">{f.sku || "—"}</td>
-                          <td
-                            className="max-w-56 truncate px-3 py-2 font-semibold text-navy-950"
-                            title={f.motivo}
-                          >
-                            {f.estado === "ERROR" ? f.motivo : f.nombre}
+                          <td className="max-w-72 px-3 py-2" title={f.motivo}>
+                            <span className="block truncate font-semibold text-navy-950">
+                              {f.estado === "ERROR" ? f.motivo : f.nombre}
+                            </span>
+                            {f.stock && <span className="block truncate text-xs text-[#9a3412]">🏪 {f.stock}</span>}
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums text-slate-600">
                             {f.precioVenta > 0 ? formatCLP(f.precioVenta) : "—"}

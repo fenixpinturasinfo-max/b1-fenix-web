@@ -9,6 +9,7 @@ import { exigirEscritura } from "@/lib/auth/guards";
 import { lineaDesdeTexto } from "@/lib/linea";
 import { normalizarImagenProducto } from "@/lib/imagen-producto";
 import { getConfiguracionGeneral, ofertasHabilitadas } from "@/lib/configuracion";
+import { COL_STOCK, HOJA_TIENDA, LARGO_UBICACION, MAX_FILAS_IMPORT } from "@/lib/plantilla-productos";
 
 export interface ActionState {
   error?: string;
@@ -463,8 +464,6 @@ export async function registrarDocumentoMovimiento(
 
 // ─────────────────────── Carga masiva de productos (.xlsx) ───────────────────────
 
-const MAX_FILAS_IMPORT = 1000;
-
 export interface FilaPreview {
   fila: number;
   sku: string;
@@ -474,13 +473,30 @@ export interface FilaPreview {
   precioVenta: number;
   estado: "NUEVO" | "ACTUALIZA" | "SIN_CAMBIO" | "ERROR";
   motivo?: string;
+  /** Cambio de parámetros de la tienda, legible: "Mín 0 → 5 · Ubicación → Pasillo 2". */
+  stock?: string;
 }
 
 export interface PreviewState {
   error?: string;
   filas?: FilaPreview[];
   payload?: string;
-  resumen?: { nuevos: number; actualiza: number; sinCambio: number; errores: number };
+  /** Tienda de la planilla (hoja oculta), si trae columnas de stock. */
+  tienda?: string;
+  resumen?: { nuevos: number; actualiza: number; sinCambio: number; errores: number; stock: number };
+}
+
+/** Mínimo, máximo y ubicación de un producto en una tienda. */
+interface ParametrosStock {
+  stockMin: number;
+  stockMax: number | null;
+  ubicacion: string | null;
+}
+
+/** Lo que viaja de la vista previa a "Aplicar". */
+interface PayloadImport {
+  localId: string | null;
+  filas: FilaAplicar[];
 }
 
 /** Fila ya validada y normalizada, lista para crear o actualizar en la BD. */
@@ -500,6 +516,9 @@ interface FilaAplicar {
   imagen: string | null;
   destacado: boolean;
   esNuevo: boolean;
+  /** El producto no cambia: solo sus parámetros de la tienda. */
+  soloStock?: boolean;
+  stock?: ParametrosStock;
 }
 
 function celdaTexto(v: unknown): string {
@@ -523,6 +542,40 @@ function celdaNumero(v: unknown): number | null {
   if (!texto) return null;
   const n = Number(texto.replace(/[^\d.-]/g, ""));
   return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Entero ≥ 0 estricto para stock mínimo/máximo: "5" o 5 sirven; "5,5", "-1" o "abc" no
+ * (`celdaNumero` convertiría "abc" en 0 y bajaría el mínimo sin que nadie lo note).
+ * `undefined` = celda vacía; `null` = valor inválido.
+ */
+function celdaEnteroStock(v: unknown): number | null | undefined {
+  const texto = celdaTexto(v);
+  if (!texto) return undefined;
+  if (!/^\d{1,7}(\.0+)?$/.test(texto)) return null;
+  return Math.round(Number(texto));
+}
+
+/** Valida y normaliza los parámetros leídos o recibidos. Devuelve el error para el usuario. */
+function validarParametros(p: ParametrosStock): string | null {
+  if (!Number.isInteger(p.stockMin) || p.stockMin < 0) return "Stock mínimo no válido: usa un entero, 0 o mayor.";
+  if (p.stockMax !== null && (!Number.isInteger(p.stockMax) || p.stockMax < 0)) {
+    return "Stock máximo no válido: usa un entero, 0 o mayor (o déjalo vacío).";
+  }
+  if (p.stockMax !== null && p.stockMax < p.stockMin) return "El stock máximo debe ser mayor o igual al mínimo.";
+  if (p.ubicacion !== null && p.ubicacion.length > LARGO_UBICACION) {
+    return `La ubicación tiene más de ${LARGO_UBICACION} caracteres.`;
+  }
+  return null;
+}
+
+function describirCambioStock(antes: ParametrosStock, despues: ParametrosStock): string {
+  const partes: string[] = [];
+  const v = (n: number | null) => (n === null ? "—" : String(n));
+  if (antes.stockMin !== despues.stockMin) partes.push(`Mín ${antes.stockMin} → ${despues.stockMin}`);
+  if (antes.stockMax !== despues.stockMax) partes.push(`Máx ${v(antes.stockMax)} → ${v(despues.stockMax)}`);
+  if (antes.ubicacion !== despues.ubicacion) partes.push(`Ubicación → ${despues.ubicacion ?? "(vacía)"}`);
+  return partes.join(" · ");
 }
 
 /** Precio en CLP: entero. Un Excel con fórmulas (costo + 10 %) trae decimales. */
@@ -553,7 +606,7 @@ export async function previsualizarImportacionProductos(
   formData: FormData,
 ): Promise<PreviewState> {
   try {
-    await exigirEscritura("inventario.productos");
+    const session = await exigirEscritura("inventario.productos");
 
     const archivo = formData.get("archivo");
     if (!(archivo instanceof File) || archivo.size === 0) {
@@ -587,6 +640,33 @@ export async function previsualizarImportacionProductos(
     const col = (nombre: string) => indice[nombre];
     if (!col(COL.nombre) || !col(COL.marca) || !col(COL.categoria) || !col(COL.precioVenta)) {
       return { error: "El archivo no tiene las columnas esperadas. Descarga la plantilla nuevamente." };
+    }
+
+    // Columnas de la tienda (plantilla descargada eligiendo tienda). La tienda viene en la
+    // hoja oculta: sin ella no se sabe a quién aplicar, así que el archivo se rechaza.
+    const conStock = Boolean(col(COL_STOCK.stockMin) || col(COL_STOCK.stockMax) || col(COL_STOCK.ubicacion));
+    let local: { id: string; nombre: string } | null = null;
+    const paramsActuales = new Map<string, ParametrosStock>();
+    if (conStock) {
+      const idTienda = celdaTexto(workbook.getWorksheet(HOJA_TIENDA)?.getCell("A1").value);
+      if (!idTienda) {
+        return {
+          error:
+            "El archivo trae columnas de stock pero no dice de qué tienda es. Descarga la plantilla eligiendo la tienda y edita esa.",
+        };
+      }
+      local = await prisma.local.findFirst({ where: { id: idTienda, activo: true }, select: { id: true, nombre: true } });
+      if (!local) return { error: "La tienda de esta planilla ya no existe o está inactiva. Descárgala de nuevo." };
+      if (!validaLocal(session, local.id)) {
+        return { error: `Esta planilla es de ${local.nombre}: solo puedes cargar la de tu tienda.` };
+      }
+      const actuales = await prisma.stockLocal.findMany({
+        where: { localId: local.id },
+        select: { productoId: true, stockMin: true, stockMax: true, ubicacion: true },
+      });
+      for (const a of actuales) {
+        paramsActuales.set(a.productoId, { stockMin: a.stockMin, stockMax: a.stockMax, ubicacion: a.ubicacion });
+      }
     }
 
     const [categorias, productosExistentes] = await Promise.all([
@@ -627,6 +707,7 @@ export async function previsualizarImportacionProductos(
     let actualiza = 0;
     let sinCambio = 0;
     let errores = 0;
+    let cambiosStock = 0;
 
     hoja.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return;
@@ -688,6 +769,28 @@ export async function previsualizarImportacionProductos(
         return;
       }
       const imagen = imagenRes.valor ?? null;
+
+      // Parámetros de la tienda: vacío = 0 / sin tope / sin ubicación (la planilla viene
+      // llena con los valores actuales, así que una celda vacía es intencional).
+      let stock: ParametrosStock | undefined;
+      if (local) {
+        const min = col(COL_STOCK.stockMin) ? celdaEnteroStock(row.getCell(col(COL_STOCK.stockMin)).value) : undefined;
+        const max = col(COL_STOCK.stockMax) ? celdaEnteroStock(row.getCell(col(COL_STOCK.stockMax)).value) : undefined;
+        if (min === null || max === null) {
+          marcarError("Stock mínimo y máximo deben ser números enteros, 0 o mayores.");
+          return;
+        }
+        const ubic = col(COL_STOCK.ubicacion)
+          ? celdaTexto(row.getCell(col(COL_STOCK.ubicacion)).value).replace(/\s+/g, " ")
+          : "";
+        stock = { stockMin: min ?? 0, stockMax: max ?? null, ubicacion: ubic || null };
+        const errorStock = validarParametros(stock);
+        if (errorStock) {
+          marcarError(errorStock);
+          return;
+        }
+      }
+
       const codigoBarra = codigoBarraRaw || null;
       if (codigoBarra && codigosUsadosEnArchivo.has(codigoBarra)) {
         marcarError(`El código de barra ${codigoBarra} está repetido en el archivo.`);
@@ -743,6 +846,14 @@ export async function previsualizarImportacionProductos(
       }
       const linea = lineaLeida ?? existente?.linea ?? (esNuevo ? "AUTOMOTRIZ" : null);
 
+      const antesStock: ParametrosStock = (existente && paramsActuales.get(existente.id)) || {
+        stockMin: 0,
+        stockMax: null,
+        ubicacion: null,
+      };
+      const cambioStock = stock ? describirCambioStock(antesStock, stock) : "";
+      if (cambioStock) cambiosStock++;
+
       let slug = existente?.slug ?? slugify(nombre);
       if (esNuevo && slugsUsados.has(slug)) slug = `${slug}-${sku.toLowerCase()}`;
       slugsUsados.add(slug);
@@ -761,6 +872,40 @@ export async function previsualizarImportacionProductos(
           (existente!.precioAnterior ?? null) === precioAnteriorRaw &&
           (existente!.imagen ?? null) === imagen &&
           existente!.destacado === destacado(destacadoRaw);
+        if (sinCambios && cambioStock) {
+          // El producto queda igual: solo cambian sus parámetros en la tienda.
+          actualiza++;
+          filas.push({
+            fila: rowNumber,
+            sku,
+            nombre,
+            marca,
+            categoria: categoriaNombre,
+            precioVenta,
+            estado: "ACTUALIZA",
+            stock: cambioStock,
+          });
+          aplicar.push({
+            sku,
+            slug,
+            nombre,
+            marca,
+            categoriaId: categoria.id,
+            tipo,
+            unidad,
+            linea,
+            codigoBarra,
+            precioVenta,
+            precioCosto,
+            precioAnterior: precioAnteriorRaw,
+            imagen,
+            destacado: destacado(destacadoRaw),
+            esNuevo: false,
+            soloStock: true,
+            stock,
+          });
+          return;
+        }
         if (sinCambios) {
           sinCambio++;
           filas.push({
@@ -786,6 +931,7 @@ export async function previsualizarImportacionProductos(
         categoria: categoriaNombre,
         precioVenta,
         estado: esNuevo ? "NUEVO" : "ACTUALIZA",
+        ...(cambioStock ? { stock: cambioStock } : {}),
       });
       aplicar.push({
         sku,
@@ -803,6 +949,8 @@ export async function previsualizarImportacionProductos(
         imagen,
         destacado: destacado(destacadoRaw),
         esNuevo,
+        // Un producto nuevo lleva sus parámetros aunque sean los de siempre: así queda su fila en la tienda.
+        ...(stock && (cambioStock || esNuevo) ? { stock } : {}),
       });
     });
 
@@ -811,7 +959,13 @@ export async function previsualizarImportacionProductos(
       return { error: `Máximo ${MAX_FILAS_IMPORT} filas por importación.` };
     }
 
-    return { filas, payload: JSON.stringify(aplicar), resumen: { nuevos, actualiza, sinCambio, errores } };
+    const payload: PayloadImport = { localId: local?.id ?? null, filas: aplicar };
+    return {
+      filas,
+      payload: JSON.stringify(payload),
+      ...(local ? { tienda: local.nombre } : {}),
+      resumen: { nuevos, actualiza, sinCambio, errores, stock: cambiosStock },
+    };
   } catch {
     return { error: "Error al leer el archivo." };
   }
@@ -827,14 +981,17 @@ export async function aplicarImportacionProductos(
   formData: FormData,
 ): Promise<ActionState> {
   try {
-    await exigirEscritura("inventario.productos");
+    const session = await exigirEscritura("inventario.productos");
 
-    let filas: FilaAplicar[];
+    let payload: PayloadImport;
     try {
-      filas = JSON.parse(String(formData.get("filas") ?? "[]"));
+      const crudo: unknown = JSON.parse(String(formData.get("filas") ?? "[]"));
+      // Formato antiguo (solo la lista de filas): sin tienda.
+      payload = Array.isArray(crudo) ? { localId: null, filas: crudo } : (crudo as PayloadImport);
     } catch {
       return { error: "Datos inválidos." };
     }
+    const filas = payload?.filas;
     if (!Array.isArray(filas) || filas.length === 0) {
       return { error: "No hay filas para aplicar." };
     }
@@ -842,12 +999,38 @@ export async function aplicarImportacionProductos(
       return { error: `Máximo ${MAX_FILAS_IMPORT} filas por importación.` };
     }
 
+    // Los datos vuelven desde el navegador: la tienda y los parámetros se validan de nuevo.
+    const conStock = filas.filter((f) => f.stock);
+    let local: { id: string; nombre: string } | null = null;
+    if (conStock.length > 0) {
+      if (!payload.localId) return { error: "Falta la tienda de la planilla. Vuelve a subir el archivo." };
+      local = await prisma.local.findFirst({
+        where: { id: String(payload.localId), activo: true },
+        select: { id: true, nombre: true },
+      });
+      if (!local) return { error: "La tienda de la planilla ya no existe o está inactiva." };
+      if (!validaLocal(session, local.id)) return { error: `No puedes cambiar los parámetros de ${local.nombre}.` };
+      for (const f of conStock) {
+        const st = f.stock!;
+        const p: ParametrosStock = {
+          stockMin: Number(st.stockMin),
+          stockMax: st.stockMax === null || st.stockMax === undefined ? null : Number(st.stockMax),
+          ubicacion: st.ubicacion ? String(st.ubicacion).trim() || null : null,
+        };
+        const err = validarParametros(p);
+        if (err) return { error: `${f.sku}: ${err}` };
+        f.stock = p;
+      }
+    }
+
     let creados = 0;
     let actualizados = 0;
     let fallidos = 0;
+    const productoOk = new Set<string>();
 
-    for (let i = 0; i < filas.length; i += 10) {
-      const lote = filas.slice(i, i + 10);
+    const deProducto = filas.filter((f) => !f.soloStock);
+    for (let i = 0; i < deProducto.length; i += 10) {
+      const lote = deProducto.slice(i, i + 10);
       const resultados = await Promise.allSettled(
         lote.map((f) =>
           f.esNuevo
@@ -890,6 +1073,7 @@ export async function aplicarImportacionProductos(
       );
       resultados.forEach((r, idx) => {
         if (r.status === "fulfilled") {
+          productoOk.add(lote[idx].sku);
           if (lote[idx].esNuevo) creados++;
           else actualizados++;
         } else {
@@ -898,16 +1082,52 @@ export async function aplicarImportacionProductos(
       });
     }
 
+    // Parámetros de la tienda: solo para productos que quedaron bien (un producto nuevo
+    // que falló no existe, y no tiene sentido dejarle mínimos).
+    let conParametros = 0;
+    if (local) {
+      const aplicables = conStock.filter((f) => f.soloStock || productoOk.has(f.sku));
+      const ids = new Map(
+        (
+          await prisma.producto.findMany({
+            where: { sku: { in: aplicables.map((f) => f.sku) } },
+            select: { id: true, sku: true },
+          })
+        ).map((p) => [p.sku, p.id]),
+      );
+      for (let i = 0; i < aplicables.length; i += 10) {
+        const lote = aplicables.slice(i, i + 10);
+        const resultados = await Promise.allSettled(
+          lote.map((f) => {
+            const productoId = ids.get(f.sku);
+            if (!productoId) return Promise.reject(new Error("sin producto"));
+            const { stockMin, stockMax, ubicacion } = f.stock!;
+            return prisma.stockLocal.upsert({
+              where: { productoId_localId: { productoId, localId: local!.id } },
+              update: { stockMin, stockMax, ubicacion },
+              create: { productoId, localId: local!.id, cantidad: 0, stockMin, stockMax, ubicacion },
+            });
+          }),
+        );
+        resultados.forEach((r) => {
+          if (r.status === "fulfilled") conParametros++;
+          else fallidos++;
+        });
+      }
+    }
+
     revalidatePath("/dashboard/inventario");
     revalidatePath("/dashboard/precios");
     revalidatePath("/dashboard/pos");
     revalidatePath("/");
 
-    return {
-      ok: `${creados} producto${creados === 1 ? "" : "s"} creado${creados === 1 ? "" : "s"} · ${actualizados} actualizado${
-        actualizados === 1 ? "" : "s"
-      }${fallidos > 0 ? ` · ${fallidos} con error` : ""}.`,
-    };
+    const partes = [
+      `${creados} producto${creados === 1 ? "" : "s"} creado${creados === 1 ? "" : "s"}`,
+      `${actualizados} actualizado${actualizados === 1 ? "" : "s"}`,
+      ...(local ? [`${conParametros} con mínimo/máximo/ubicación en ${local.nombre}`] : []),
+      ...(fallidos > 0 ? [`${fallidos} con error`] : []),
+    ];
+    return { ok: `${partes.join(" · ")}.` };
   } catch {
     return { error: "Error al aplicar la importación." };
   }
